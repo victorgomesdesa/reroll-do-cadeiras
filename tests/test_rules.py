@@ -26,7 +26,8 @@ class Tiers(unittest.TestCase):
 
 class Names(unittest.TestCase):
     def test_search(self):
-        self.assertEqual(["Health", "Health Percent", "Health Recovery", "Health Regen"],
+        self.assertEqual(["Health", "Health Percent", "Health Recovery", "Health Regen",
+                          "Health on Hit", "Health on Kill"],
                          search("hea", ITEM_NAMES))
         self.assertEqual(sorted(DUNGEON_NAMES), search("", DUNGEON_NAMES))
 

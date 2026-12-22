@@ -1,17 +1,20 @@
 """Nomes conhecidos de atributos, para a lista da interface e a conferência antes de iniciar."""
-from difflib import get_close_matches
+from difflib import SequenceMatcher, get_close_matches
 
 from src.attributes import name_key, normalize
 
 ITEM_NAMES = (
-    "Added Physical Damage", "All Attributes", "All Spells", "Armor", "Attack Speed",
-    "Basic Damage", "Brute Damage", "Critical Chance", "Critical Damage", "Dodge",
-    "Duality Damage", "Duality Penetration", "Duality Protection", "Elemental Protection",
+    "Added Duality Damage", "Added Elemental Damage", "Added Physical Damage",
+    "All Attributes", "All Spells", "Armor", "Attack Speed", "Basic Damage", "Bleed Chance",
+    "Brute Damage", "Counterattack", "Critical Chance", "Critical Damage", "Dexterity",
+    "Dodge", "DoT Damage", "Duality Damage", "Duality Penetration", "Duality Protection",
+    "Elemental Damage", "Elemental Protection", "Elemental Spells", "Energy Shield on Hit",
     "Energy Shield on Kill", "Energy Shield Percent", "Energy Shield Regen", "Experience",
-    "Gold", "Haste on use", "Health", "Health Percent", "Health Recovery", "Health Regen",
-    "Mana", "Mana Percent", "Mana Regen", "Movement Speed", "Physical Damage",
-    "Physical Penetration", "Physical Protection", "Poison Chance", "Spell Damage",
-    "Strength", "Vitality",
+    "Gold", "Harvest Chance", "Haste on use", "Health", "Health on Hit", "Health on Kill",
+    "Health Percent", "Health Recovery", "Health Regen", "Intelligence", "Mana",
+    "Mana Percent", "Mana Regen", "Movement Speed", "Physical Damage", "Physical Penetration",
+    "Physical Protection", "Poison Chance", "Spell Damage", "Strength", "Suppression Chance",
+    "Vitality",
 )
 
 DUNGEON_NAMES = (
@@ -44,11 +47,16 @@ def unknown_names(rows, names, confirmed):
             if name_key(name) not in known and name_key(name) not in confirmed]
 
 
+def same_words(a, b):
+    """Compara palavra por palavra: "on hit" e "on kill" diferem; "healtn" e "health" não."""
+    a, b = normalize(a).split(), normalize(b).split()
+    return len(a) == len(b) and all(SequenceMatcher(None, x, y).ratio() >= 0.8 for x, y in zip(a, b))
+
+
 def new_names(read, names):
     """Nomes lidos no jogo que faltam na lista. Quase iguais aos conhecidos são erro de leitura."""
     found = []
     for name in read:
-        known = [normalize(n) for n in (*names, *found)]
-        if normalize(name) not in UNIQUE_MODS and not get_close_matches(normalize(name), known, n=1, cutoff=0.83):
+        if normalize(name) not in UNIQUE_MODS and not any(same_words(name, n) for n in (*names, *found)):
             found.append(name.title())
     return found

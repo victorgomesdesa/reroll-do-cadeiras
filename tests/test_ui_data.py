@@ -19,6 +19,11 @@ class Names(unittest.TestCase):
     def test_learning(self):
         self.assertEqual(["Lava Walk"], new_names(["lava walk", "health", "healtn", "bloody pact"], ITEM_NAMES))
 
+    def test_learns_names_close_to_known(self):
+        known = ["Energy Shield on Kill", "Added Physical Damage"]
+        self.assertEqual(["Energy Shield On Hit", "Added Elemental Damage"],
+                         new_names(["energy shield on hit", "added elemental damage", "energy shleld on kill"], known))
+
 
 class Source(unittest.TestCase):
     def test_missing_capture_mode_is_auto(self):

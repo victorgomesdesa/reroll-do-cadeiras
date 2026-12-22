@@ -92,7 +92,7 @@ class AttributeRow:
         text = self.get_name()
         found = search(text, self.names) if text else []
         self.name_entry.configure(values=found or sorted(self.names) or [""])
-        found = [] if found == [text] else found[:5]
+        found = [] if found == [text] else found[:6]
         if found:
             self.suggestions = ctk.CTkFrame(self.outer, fg_color="transparent")
             self.suggestions.pack(fill="x", padx=50, pady=(3, 0))
