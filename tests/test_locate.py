@@ -30,6 +30,9 @@ EXPECTED = {
            "T3 Critical Chance +5%|T3 Energy Shield Regen +30%",
     "076": "T3 Physical Damage +42%|T4 Armor +35|T4 Elemental Protection +34%|T3 Health Percent +15%|"
            "T6 Strength +39|T3 Basic Damage +73%",
+    # A leitura principal troca o + de Health on Kill por #.
+    "100": "T3 Critical Damage +17%|T3 DoT Damage +69%|T7 All Attributes +49|T3 Health on Kill +205|"
+           "T3 Added Elemental Damage +23",
 }
 
 
@@ -65,6 +68,25 @@ class Locate(unittest.TestCase):
             reading = auto(screen(), dungeon)
             self.assertTrue(reading.missing)
             self.assertTrue(reading.problem)
+
+    def second_reading(self, first, second):
+        with patch.object(OCREngine, "extract_text", Mock(side_effect=[first, second, second])):
+            return OCREngine()._read_mods(Image.new("RGB", (30, 30)))
+
+    def test_second_reading_only_confirms(self):
+        first = "Modifiers\nT3 Health on Kill #205\nT5 Mana +90"
+        reading = self.second_reading(first, first.replace("#", "+"))
+        self.assertEqual("", reading.problem)
+        self.assertEqual(parse_tooltip("T3 Health on Kill +205\nT5 Mana +90"), reading.modifiers)
+        for wrong in ("Modifiers\nT3 Health on Kill +206\nT5 Mana +90", "Modifiers\nT3 Health on Kill +205\nT5 Mana +98",
+                      "Modifiers\nT3 Health on Kill +205\nT5 Nana +90", "Modifiers\nT3 Health on Kill +205", first, ""):
+            with self.subTest(wrong=wrong):
+                self.assertTrue(self.second_reading(first, wrong).problem)
+
+    def test_good_reading_is_read_once(self):
+        with patch.object(OCREngine, "extract_text", return_value="Modifiers\nT5 Mana +90") as read:
+            self.assertEqual("", OCREngine()._read_mods(Image.new("RGB", (30, 30))).problem)
+        read.assert_called_once()
 
     def test_unique(self):
         reading = parse_item("Modifiers\nBloody Pact\nAll Spells +4")

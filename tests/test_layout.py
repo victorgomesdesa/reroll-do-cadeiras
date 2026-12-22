@@ -124,6 +124,15 @@ class App(unittest.TestCase):
         for text in ("Health", "+742", "T5", "não atende", "Mana", "fora do alvo"):
             self.assertIn(text, texts)
 
+    def test_incomplete_reading_is_not_compared(self):
+        self.app.show_page("values")
+        reading = Reading(parse_tooltip("T5 Health +842"), problem="Há linhas de Modifiers ilegíveis.")
+        with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=reading))):
+            self.app.test_capture_detailed()
+        texts = self.texts(self.app.tab_values.card.rows)
+        self.assertIn("não comparado", texts)
+        self.assertNotIn("fora do alvo", texts)
+
     def test_panel_during_and_after(self):
         self.app.show_page("values")
         tab = Mock(get_entries_data=Mock(return_value=[{"name": "Health", "value": "800"},
