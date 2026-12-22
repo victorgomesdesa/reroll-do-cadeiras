@@ -628,8 +628,10 @@ class GameAutomation:
 
     def learn(self, mode, modifiers):
         """Acrescenta à lista os nomes novos de uma leitura válida."""
-        kind = "dungeon" if mode == "dungeon" else "item"
-        found = new_names([a.key for a in modifiers], self.names[kind])
+        self.add_names("dungeon" if mode == "dungeon" else "item", [a.key for a in modifiers])
+
+    def add_names(self, kind, names):
+        found = new_names(names, self.names[kind])
         self.names[kind].extend(found)
         self.learned[kind].extend(found)
 
@@ -1026,8 +1028,7 @@ class GameAutomation:
             self.json_path = config.get("json_path", "")
             self.source.set(capture_source(config))
             for kind, names in config.get("learned_names", {}).items():
-                self.learned[kind].extend(names)
-                self.names[kind].extend(names)
+                self.add_names(kind, names)
             # Delays
             if config.get('delay'):
                 self.delay_var.set(config['delay'])

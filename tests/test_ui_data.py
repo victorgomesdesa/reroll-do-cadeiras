@@ -24,6 +24,13 @@ class Names(unittest.TestCase):
         self.assertEqual(["Energy Shield On Hit", "Added Elemental Damage"],
                          new_names(["energy shield on hit", "added elemental damage", "energy shleld on kill"], known))
 
+    def test_saved_names_do_not_repeat_the_list(self):
+        from src.app import GameAutomation
+        app = Mock(names={"item": list(ITEM_NAMES)}, learned={"item": []})
+        GameAutomation.add_names(app, "item", ["Health On Kill", "Lava Walk"])
+        self.assertEqual([*ITEM_NAMES, "Lava Walk"], app.names["item"])
+        self.assertEqual(["Lava Walk"], app.learned["item"])
+
 
 class Source(unittest.TestCase):
     def test_missing_capture_mode_is_auto(self):

@@ -22,7 +22,7 @@ ITEM_NAMES = (
 DUNGEON_NAMES = (
     "Abyss Realm", "Boss Clone", "Boss Damage", "Boss Life", "Dodge Chance",
     "Duality Protection", "Elemental Protection", "Golden Realm", "Iced Realm",
-    "Monster Damage", "Monster Life", "More Monsters", "Movement Speed",
+    "Monster Damage", "Monster Life", "More Elite Monsters", "More Monsters", "Movement Speed",
     "Physical Protection", "Spell Avoid", "Strike Chance", "Tar Realm", "Thunder Realm",
 )
 
