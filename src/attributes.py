@@ -82,6 +82,7 @@ class Requirement:
     tier: int | None = None
     required: bool = False
     percent: bool = False
+    tier_min: bool = False
 
     @classmethod
     def from_row(cls, row, needs_value=False):
@@ -96,7 +97,8 @@ class Requirement:
             raise ValueError(f"Valor inválido para {name}.")
         minimum = Decimal(value.rstrip("% ").replace(",", ".").replace(" ", "")) if value else None
         return cls(name, minimum, int(tier.lstrip("t")) if tier else None,
-                   row.get("required", False), value.endswith("%") or name.endswith(" percent"))
+                   row.get("required", False), value.endswith("%") or name.endswith(" percent"),
+                   row.get("tier_mode") == "min")
 
     def matches(self, attr):
         if self.name:
@@ -109,8 +111,11 @@ class Requirement:
             return False
         if self.percent and not attr.percent:
             return False
-        if self.tier is not None and attr.tier != self.tier:
-            return False
+        if self.tier is not None:
+            if attr.tier is None or attr.tier < self.tier:
+                return False
+            if not self.tier_min and attr.tier != self.tier:
+                return False
         return self.minimum is None or (attr.value is not None and attr.value >= self.minimum)
 
 
