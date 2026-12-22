@@ -112,6 +112,14 @@ class Items(unittest.TestCase):
         self.assertFalse(target.check(parse_tooltip("T7 Mana +5"))[0])
         self.assertTrue(target.check(parse_tooltip("T7 Mana +5\nT1 Mana +7"))[0])
 
+    def test_compare_for_display(self):
+        rows = [{"name": "Health", "value": "800", "tier": "6"}, {"name": "Mana"}, {"name": "Gold"}]
+        read = parse_tooltip("T5 Health +742\nT3 Mana +5\nT2 Armor +9")
+        self.assertEqual([("health", 0, False), ("mana", 1, True), ("gold", None, False)],
+                         [(rule.name, near, ok) for rule, near, ok in criteria("attributes", rows).compare(read)])
+        two = criteria("attributes", [{"name": "Mana"}, {"name": "Mana", "tier": "7"}])
+        self.assertEqual([(0, True), (None, False)], [r[1:] for r in two.compare(parse_tooltip("T1 Mana +5"))])
+
     def test_json(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "data.json"
