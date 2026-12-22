@@ -1206,14 +1206,14 @@ class GameAutomation:
     
     def _finish_update(self, progress_dialog):
         """Finaliza atualização."""
-        progress_dialog.destroy()
-        messagebox.showinfo("✓ Atualização", "Atualização baixada! Reiniciando...")
-        self.root.quit()
+        self.save_config()
+        progress_dialog.finish()
+        self.root.after(1500, self.root.quit)
     
     def _update_failed(self, progress_dialog):
         """Trata falha na atualização."""
         progress_dialog.destroy()
-        messagebox.showerror("Erro", "Falha ao instalar atualização")
+        messagebox.showerror("Atualização", "Não foi possível baixar a atualização. Tente de novo mais tarde.")
     
     def _on_closing(self):
         """Callback ao fechar."""

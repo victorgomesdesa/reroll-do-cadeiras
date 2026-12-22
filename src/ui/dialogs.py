@@ -1,7 +1,9 @@
 """
 Diálogos e janelas modais.
 """
+import re
 import tkinter as tk
+import webbrowser
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
 
@@ -10,7 +12,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from src import folder
-from src.config import APP_VERSION, DEFAULT_HOTKEYS, THEME, UI_CONFIG
+from src.config import APP_VERSION, DEFAULT_HOTKEYS, GITHUB_REPO, THEME, UI_CONFIG
 from src.ui.components import CROSS, button, entry, font, icon_font, label, link, set_icon
 
 
@@ -293,130 +295,124 @@ class NewPresetDialog:
         messagebox.showinfo("Sucesso", f"Preset '{name}' criado!")
 
 
+def notes_lines(text):
+    """Notas do release em linhas simples: ("title" | "item" | "text", texto)."""
+    lines = []
+    for line in (text or "").splitlines():
+        line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line.strip())
+        line = line.replace("**", "").replace("`", "")
+        if not line:
+            continue
+        if line.startswith("#"):
+            lines.append(("title", line.lstrip("# ")))
+        elif line.startswith(("- ", "* ")):
+            lines.append(("item", line[2:].strip()))
+        else:
+            lines.append(("text", line))
+    return lines
+
+
+def _dialog(parent, title, width, height):
+    """Janela no visual do app, no centro da tela e na frente da principal."""
+    window = ctk.CTkToplevel(parent)
+    set_icon(window)
+    window.title(title)
+    window.configure(fg_color=THEME['window'])
+    window.resizable(False, False)
+    window.transient(parent)
+    window.geometry(f"{width}x{height}")
+    window.update_idletasks()
+    x = (window.winfo_screenwidth() - window.winfo_width()) // 2
+    y = (window.winfo_screenheight() - window.winfo_height()) // 2
+    window.geometry(f"+{x}+{y}")
+    window.grab_set()
+    return window
+
+
 class UpdateDialog:
-    """Diálogo de atualização disponível."""
+    """Aviso de versão nova, com as novidades completas."""
     
     def __init__(self, parent, update_info, on_update):
         """
-        Cria o diálogo de atualização.
-        
         Args:
             parent: Widget pai.
             update_info: Informações da atualização.
-            on_update: Callback para iniciar atualização.
+            on_update: Callback para iniciar atualização (recebe a URL do .exe).
         """
-        self.parent = parent
-        self.update_info = update_info
         self.on_update = on_update
+        self.url = update_info.get('download_url') or ""
+        self.page = update_info.get('html_url') or f"https://github.com/{GITHUB_REPO}/releases"
+        self.has_exe = self.url.endswith('.exe')
+        self.window = window = _dialog(parent, "Atualização", 520, 460)
         
-        # Limita o tamanho das notas
-        notes = update_info.get('release_notes', 'Sem notas de atualização')
-        if len(notes) > 500:
-            notes = notes[:500] + "..."
+        label(window, f"Versão {update_info['version']} disponível", 18, bold=True, anchor="w").pack(
+            fill="x", padx=26, pady=(20, 2))
+        label(window, f"Você está na {APP_VERSION}. Seus presets e configurações são mantidos.",
+              12, color='muted', anchor="w").pack(fill="x", padx=26, pady=(0, 12))
         
-        download_url = update_info.get('download_url', '')
-        has_exe = download_url and download_url.endswith('.exe')
+        # Os botões vêm antes das novidades, para nunca saírem da janela.
+        buttons = ctk.CTkFrame(window, fg_color="transparent")
+        buttons.pack(side="bottom", fill="x", padx=26, pady=(14, 20))
+        button(buttons, "Atualizar agora" if self.has_exe else "Abrir página", self._accept, height=40,
+               font=font(14, True), text_color="white", fg_color=THEME['start'],
+               hover_color=THEME['start_hover']).pack(side="right")
+        button(buttons, "Agora não", window.destroy, height=40, width=110).pack(side="right", padx=10)
+        if not self.has_exe:
+            label(window, "Esta versão precisa ser baixada pela página.", 12, color='warning', anchor="w").pack(
+                side="bottom", fill="x", padx=26, pady=(10, 0))
         
-        if has_exe:
-            msg = f"""🎉 Nova versão disponível!
-
-📌 Versão atual: {APP_VERSION}
-🆕 Nova versão: {update_info['version']}
-
-📝 Notas da atualização:
-{notes}
-
-Deseja atualizar agora?"""
-            
-            if messagebox.askyesno("🔄 Atualização Disponível", msg):
-                on_update(download_url)
+        self.notes = ctk.CTkScrollableFrame(window, fg_color=THEME['card'], corner_radius=9)
+        self.notes.pack(fill="both", expand=True, padx=26)
+        for kind, text in notes_lines(update_info.get('release_notes')) or [("text", "Sem notas desta versão.")]:
+            if kind == "title":
+                label(self.notes, text, 14, bold=True, anchor="w").pack(fill="x", padx=8, pady=(8, 2))
+                continue
+            row = ctk.CTkFrame(self.notes, fg_color="transparent")
+            row.pack(fill="x", padx=8, pady=3)
+            if kind == "item":
+                label(row, "•", color='accent', width=16, height=18, anchor="w").pack(side="left", anchor="n")
+            label(row, text, color='text' if kind == "item" else 'muted', height=18, anchor="w", justify="left",
+                  wraplength=400).pack(side="left", fill="x")
+    
+    def _accept(self):
+        self.window.destroy()
+        if self.has_exe:
+            self.on_update(self.url)
         else:
-            # Não tem .exe, mostra link para download manual
-            import webbrowser
-            html_url = update_info.get('html_url', f"https://github.com/wiguiri/reroll-do-cadeiras/releases")
-            
-            msg = f"""🎉 Nova versão disponível!
-
-📌 Versão atual: {APP_VERSION}
-🆕 Nova versão: {update_info['version']}
-
-📝 Notas da atualização:
-{notes}
-
-⚠️ Atualização automática não disponível.
-Deseja abrir a página de download no navegador?"""
-            
-            if messagebox.askyesno("🔄 Atualização Disponível", msg):
-                webbrowser.open(html_url)
+            webbrowser.open(self.page)
 
 
 class UpdateProgressDialog:
-    """Diálogo de progresso de atualização."""
+    """Andamento da atualização. Não fecha no meio: o app reinicia sozinho no fim."""
     
     def __init__(self, parent):
-        """
-        Cria o diálogo de progresso.
-        
-        Args:
-            parent: Widget pai.
-        """
-        self.window = ctk.CTkToplevel(parent)
-        set_icon(self.window)
-        self.window.title("🔄 Atualizando...")
-        self.window.geometry("450x180")
-        self.window.resizable(False, False)
-        self.window.transient(parent)
-        self.window.grab_set()
-        
-        # Centraliza
-        self.window.update_idletasks()
-        x = (self.window.winfo_screenwidth() // 2) - 225
-        y = (self.window.winfo_screenheight() // 2) - 90
-        self.window.geometry(f"+{x}+{y}")
-        
-        # Conteúdo
-        ctk.CTkLabel(
-            self.window, text="📥 Baixando atualização...",
-            font=(UI_CONFIG['font_family'], 16, "bold")
-        ).pack(pady=(25, 15))
-        
-        self.progress_bar = ctk.CTkProgressBar(self.window, width=380, height=20)
-        self.progress_bar.pack(pady=10)
+        self.window = _dialog(parent, "Atualização", 460, 125)
+        self.window.protocol("WM_DELETE_WINDOW", lambda: None)
+        label(self.window, "Atualizando o app", 18, bold=True, anchor="w").pack(fill="x", padx=26, pady=(20, 10))
+        self.progress_bar = ctk.CTkProgressBar(self.window, height=12, fg_color=THEME['button'],
+                                               progress_color=THEME['start'])
+        self.progress_bar.pack(fill="x", padx=26)
         self.progress_bar.set(0)
-        
-        self.progress_label = ctk.CTkLabel(
-            self.window, text="0%",
-            font=(UI_CONFIG['font_family'], 12)
-        )
-        self.progress_label.pack(pady=5)
-        
-        self.status_label = ctk.CTkLabel(
-            self.window, text="Conectando ao servidor...",
-            font=(UI_CONFIG['font_family'], 10), text_color="gray60"
-        )
-        self.status_label.pack(pady=5)
+        self.status_label = label(self.window, "Conectando...", 12, color='muted', anchor="w")
+        self.status_label.pack(fill="x", padx=26, pady=(8, 0))
     
     def update_progress(self, percent):
-        """
-        Atualiza o progresso.
-        
-        Args:
-            percent: Porcentagem (0-100).
-        """
+        """Mostra a porcentagem baixada (0-100)."""
         try:
             self.progress_bar.set(percent / 100)
-            self.progress_label.configure(text=f"{percent}%")
-            if percent < 100:
-                self.status_label.configure(text="Baixando arquivo...")
-            else:
-                self.status_label.configure(text="Instalando atualização...")
+            self.status_label.configure(
+                text=f"Baixando: {percent}%" if percent < 100 else "Preparando a instalação...")
             self.window.update()
-        except:
+        except (tk.TclError, RuntimeError):
             pass
+    
+    def finish(self):
+        self.progress_bar.set(1)
+        self.status_label.configure(text="Pronto. O app vai fechar e abrir na versão nova.")
     
     def destroy(self):
         """Fecha o diálogo."""
         try:
             self.window.destroy()
-        except:
+        except tk.TclError:
             pass

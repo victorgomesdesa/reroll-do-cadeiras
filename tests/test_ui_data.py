@@ -3,7 +3,7 @@ import tkinter as tk
 import unittest
 from unittest.mock import Mock
 
-from src.catalog import DUNGEON_NAMES, ITEM_NAMES, new_names, unknown_names
+from src.catalog import DUNGEON_NAMES, ITEM_NAMES, new_names, same_words, unknown_names
 from src.config import AUTO, MANUAL, capture_source
 
 
@@ -15,6 +15,14 @@ class Names(unittest.TestCase):
 
     def test_t7_names_checked(self):
         self.assertEqual([("helth", "Health")], unknown_names(["helth", "mana"], ITEM_NAMES, set()))
+
+    def test_encyclopedia_names_are_known_and_distinct(self):
+        names = ["Basic Spells", "Chill Chance", "Cooldown Reduction", "Cost Reduction", "Duality Spells",
+                 "Elemental Penetration", "Energy Shield on Block", "Ignite Chance", "Mastery", "Physical Spells",
+                 "Shock Chance"]
+        self.assertEqual([], unknown_names(names, ITEM_NAMES, set()))
+        for a in ITEM_NAMES:
+            self.assertEqual([a], [b for b in ITEM_NAMES if same_words(a, b)])
 
     def test_learning(self):
         self.assertEqual(["Lava Walk"], new_names(["lava walk", "health", "healtn", "bloody pact"], ITEM_NAMES))

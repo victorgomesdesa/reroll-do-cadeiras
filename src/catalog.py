@@ -4,19 +4,21 @@ from difflib import SequenceMatcher, get_close_matches
 from src.attributes import name_key, normalize
 
 ITEM_NAMES = (
-    "Added Duality Damage", "Added Elemental Damage", "Added Physical Damage",
-    "All Attributes", "All Spells", "Armor", "Attack Speed", "Basic Damage", "Bleed Chance",
-    "Brute Damage", "Counterattack", "Critical Chance", "Critical Damage", "Dexterity",
-    "Dodge", "DoT Damage", "Duality Damage", "Duality Penetration", "Duality Protection",
-    "Elemental Damage", "Elemental Protection", "Elemental Spells", "Energy Shield",
-    "Energy Shield on Hit", "Energy Shield on Kill", "Energy Shield Percent",
-    "Energy Shield Recovery", "Energy Shield Regen", "Experience", "Gold", "Harvest Chance",
-    "Haste on use", "Health", "Health on Block", "Health on Hit", "Health on Kill",
-    "Health Percent", "Health Recovery", "Health Regen", "Intelligence", "Mana",
-    "Mana on Kill", "Mana Percent", "Mana Recovery", "Mana Regen", "Mana Transfusion",
-    "Movement Speed", "Physical Damage", "Physical Penetration", "Physical Protection",
-    "Poison Chance", "Quick Heal", "Recovery Effectiveness", "Spell Avoid", "Spell Damage",
-    "Strength", "Suppression Chance", "Vitality",
+    "Added Duality Damage", "Added Elemental Damage", "Added Physical Damage", "All Attributes",
+    "All Spells", "Armor", "Attack Speed", "Basic Damage", "Basic Spells", "Bleed Chance",
+    "Brute Damage", "Chill Chance", "Cooldown Reduction", "Cost Reduction", "Counterattack",
+    "Critical Chance", "Critical Damage", "Dexterity", "Dodge", "DoT Damage", "Duality Damage",
+    "Duality Penetration", "Duality Protection", "Duality Spells", "Elemental Damage",
+    "Elemental Penetration", "Elemental Protection", "Elemental Spells", "Energy Shield",
+    "Energy Shield on Block", "Energy Shield on Hit", "Energy Shield on Kill",
+    "Energy Shield Percent", "Energy Shield Recovery", "Energy Shield Regen", "Experience", "Gold",
+    "Harvest Chance", "Haste on use", "Health", "Health on Block", "Health on Hit",
+    "Health on Kill", "Health Percent", "Health Recovery", "Health Regen", "Ignite Chance",
+    "Intelligence", "Mana", "Mana on Kill", "Mana Percent", "Mana Recovery", "Mana Regen",
+    "Mana Transfusion", "Mastery", "Movement Speed", "Physical Damage", "Physical Penetration",
+    "Physical Protection", "Physical Spells", "Poison Chance", "Quick Heal",
+    "Recovery Effectiveness", "Shock Chance", "Spell Avoid", "Spell Damage", "Strength",
+    "Suppression Chance", "Vitality",
 )
 
 DUNGEON_NAMES = (
