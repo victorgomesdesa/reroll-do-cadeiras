@@ -402,7 +402,6 @@ class UpdateProgressDialog:
             self.progress_bar.set(percent / 100)
             self.status_label.configure(
                 text=f"Baixando: {percent}%" if percent < 100 else "Preparando a instalação...")
-            self.window.update()
         except (tk.TclError, RuntimeError):
             pass
     

@@ -259,3 +259,28 @@ class App(unittest.TestCase):
         self.assertIn(self.root.quit, after.call_args.args)
         dialog.destroy()
         dialog.update_progress(50)  # fechado: não falha
+
+    def test_download_never_touches_the_window(self):
+        import threading
+        import time
+        main, touched = threading.current_thread(), []
+        for success, end in ((True, "_finish_update"), (False, "_update_failed")):
+            updater = Mock()
+
+            def download(url, progress):
+                for percent in range(101):
+                    progress(percent)
+                return success
+            updater.download_and_install.side_effect = download
+            with self.subTest(success=success), patch.object(self.app, end) as finished, \
+                    patch("src.app.UpdateProgressDialog") as dialog:
+                dialog.return_value.update_progress.side_effect = (
+                    lambda percent: touched.append(threading.current_thread()))
+                self.app._perform_update(updater, "https://exemplo.com/App.exe")
+                limit = time.monotonic() + 5
+                while not finished.called and time.monotonic() < limit:
+                    self.root.update()
+                    time.sleep(0.01)
+                finished.assert_called_once_with(dialog.return_value)
+                self.assertLess(dialog.return_value.update_progress.call_count, 20)
+        self.assertEqual({main}, set(touched))
