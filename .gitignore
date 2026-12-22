@@ -17,8 +17,6 @@ dist/
 *.spec
 *.exe
 *.manifest
-icone.ico
-icone.png
 build.py
 
 # Tesseract portable

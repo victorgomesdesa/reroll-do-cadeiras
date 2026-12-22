@@ -60,8 +60,8 @@ def get_icon_path():
     """Retorna o caminho do ícone da aplicação."""
     app_path = get_application_path()
     if getattr(sys, 'frozen', False):
-        return os.path.join(sys._MEIPASS, 'icone.png')
-    return os.path.join(app_path, 'icone.png')
+        return os.path.join(sys._MEIPASS, 'icone.ico')
+    return os.path.join(app_path, 'icone.ico')
 
 # ============================================
 # CORES DO TEMA

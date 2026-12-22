@@ -9,7 +9,6 @@ from PIL import ImageTk
 import time
 import threading
 import keyboard
-import os
 import win32api
 import win32con
 import win32gui
@@ -17,7 +16,7 @@ import winsound
 
 from src.config import (
     APP_VERSION, AUTO, DEFAULT_HOTKEYS, DEFAULT_SETTINGS, MANUAL,
-    THEME, UI_CONFIG, capture_source, get_icon_path
+    THEME, UI_CONFIG, capture_source
 )
 from src.catalog import DUNGEON_NAMES, ITEM_NAMES, new_names, unknown_names
 from src.presets import PresetManager, ConfigManager
@@ -29,7 +28,7 @@ from src.updater import AutoUpdater
 from src.window import find_game
 from src.ui.tabs import ValuesTab, SearchTab, DungeonTab, T7Tab, SkillSpamTab
 from src.ui.components import (
-    LogWindow, button, entry, font, icon_font, label, option_menu, with_key
+    LogWindow, button, entry, font, icon_font, label, option_menu, set_icon, with_key
 )
 from src.ui.panel import MAX_ROWS, Panel
 from src.ui.dialogs import HotkeySettingsDialog, NewPresetDialog, UpdateDialog, UpdateProgressDialog
@@ -124,12 +123,7 @@ class GameAutomation:
         self.root.minsize(*UI_CONFIG['window_min_size'])
         
         # Ícone
-        try:
-            icon_path = get_icon_path()
-            if os.path.exists(icon_path):
-                self.root.iconphoto(True, tk.PhotoImage(file=icon_path))
-        except:
-            pass
+        set_icon(self.root)
     
     def _setup_ui(self):
         """Constrói a interface: menu lateral, telas e barra de baixo."""

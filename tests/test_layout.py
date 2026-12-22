@@ -205,3 +205,14 @@ class App(unittest.TestCase):
         window._clear_all()
         window._on_close()
         saved.assert_called_once_with(self.app.hotkeys)
+
+    def test_icon_has_every_windows_size_and_is_used(self):
+        from PIL import Image
+        from src.config import get_icon_path
+        from src.ui.components import set_icon
+        with Image.open(get_icon_path()) as icon:
+            self.assertLessEqual({(n, n) for n in (16, 24, 32, 48, 64, 256)}, set(icon.info["sizes"]))
+        window = Mock()
+        set_icon(window)
+        window.iconbitmap.assert_called_once_with(get_icon_path())
+        self.assertTrue(self.root._iconbitmap_method_called)

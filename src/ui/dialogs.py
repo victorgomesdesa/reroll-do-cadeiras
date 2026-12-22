@@ -10,7 +10,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from src.config import APP_VERSION, DEFAULT_HOTKEYS, THEME, UI_CONFIG
-from src.ui.components import CROSS, button, entry, font, icon_font, label, link
+from src.ui.components import CROSS, button, entry, font, icon_font, label, link, set_icon
 
 
 class HotkeySettingsDialog:
@@ -30,6 +30,7 @@ class HotkeySettingsDialog:
         self.hotkey_vars = {}
         
         self.window = ctk.CTkToplevel(parent)
+        set_icon(self.window)
         self.window.title("Atalhos")
         self.window.geometry("470x385")
         self.window.configure(fg_color=THEME['window'])
@@ -149,6 +150,7 @@ class NewPresetDialog:
         self.on_create = on_create
         
         self.dialog = ctk.CTkToplevel(parent)
+        set_icon(self.dialog)
         self.dialog.title("Novo Preset")
         self.dialog.geometry("420x250")
         self.dialog.resizable(False, False)
@@ -294,6 +296,7 @@ class UpdateProgressDialog:
             parent: Widget pai.
         """
         self.window = ctk.CTkToplevel(parent)
+        set_icon(self.window)
         self.window.title("🔄 Atualizando...")
         self.window.geometry("450x180")
         self.window.resizable(False, False)
