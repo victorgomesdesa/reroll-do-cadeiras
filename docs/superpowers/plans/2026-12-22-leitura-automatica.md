@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Tasks 1 a 5 implementadas neste PR. A Task 6 (teste no jogo) está pendente. Nada entra na main antes da verificação.**
+> **Tasks 1 a 5 implementadas neste PR. A Task 6 foi feita no segundo monitor; o monitor principal não foi testado. Nada entra na main antes da verificação.**
 
 **Goal:** achar a caixa do item ou da dungeon sozinho, só decidir após o roll mudar, aceitar tier mínimo e escolher atributos em lista.
 
@@ -173,4 +173,4 @@ def test_names(self):
 - [ ] F3 em item e em dungeon, no monitor principal e no secundário: leitura igual à tela e nenhum clique.
 - [ ] F5 com limite 5 em um item sem valor, no monitor secundário: cliques no item certo, um por roll.
 - [ ] F5 com limite 3 em dungeon: cliques só em Reroll Mods.
-- [ ] Registrar o resultado no PR de implementação. A mudança para 1.2.7 e a publicação ficam com o responsável pelo repositório.
+- [ ] Registrar o resultado no PR de implementação. A versão 1.2.7 e as notas vão neste PR; a publicação ocorre depois da aprovação.

@@ -9,7 +9,7 @@ import json
 # ============================================
 # VERSÃO E ATUALIZAÇÃO
 # ============================================
-APP_VERSION = "1.2.6"
+APP_VERSION = "1.2.7"
 GITHUB_REPO = "victorgomesdesa/reroll-do-cadeiras"
 
 # ============================================
