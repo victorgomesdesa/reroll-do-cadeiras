@@ -83,27 +83,31 @@ DEFAULT_SETTINGS = {
 # ============================================
 # ATRIBUTOS ESPECIAIS (sem valor numérico)
 # ============================================
-SPECIAL_ATTRIBUTES = {
-    'golden realm': 1,
-    'thunder realm': 1,
-    'iced realm': 1,
-    'tar realm': 1,
-    'boss clone': 1
-}
+DUNGEON_NAME_ONLY = frozenset({
+    'golden realm', 'abyss realm', 'iced realm', 'tar realm', 'thunder realm',
+    'boss clone',
+})
+
+SPECIAL_ATTRIBUTES = dict.fromkeys(DUNGEON_NAME_ONLY, 1)
 
 # ============================================
 # CORREÇÕES DE OCR
 # ============================================
 OCR_CORRECTIONS = {
-    'boss done': 'boss clone',
-    'boss dlone': 'boss clone',
-    'boss cione': 'boss clone',
-    'boss clone ea': 'boss clone',
+    'abyss reaim': 'abyss realm',
     'golden reaim': 'golden realm',
     'goiden realm': 'golden realm',
     'thunder reaim': 'thunder realm',
     'tar reaim': 'tar realm',
     'iced reaim': 'iced realm',
+}
+
+# Fragmentos do OCR antigo são ambíguos e não confirmam um slot de dungeon.
+LEGACY_ITEM_CORRECTIONS = {
+    'boss done': 'boss clone',
+    'boss dlone': 'boss clone',
+    'boss cione': 'boss clone',
+    'boss clone ea': 'boss clone',
     'realm le': 'tar realm',
     'ig rer': 'tar realm',
     'i rr rer': 'tar realm',

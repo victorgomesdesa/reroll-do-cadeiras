@@ -4,12 +4,11 @@ Classe principal que integra todos os módulos.
 """
 import tkinter as tk
 import customtkinter as ctk
-from tkinter import messagebox
+from tkinter import filedialog, messagebox
 from PIL import ImageTk
 import time
 import threading
 import keyboard
-import pyautogui
 import os
 import sys
 
@@ -18,10 +17,12 @@ from src.config import (
     UI_CONFIG, get_icon_path
 )
 from src.presets import PresetManager, ConfigManager
-from src.ocr_engine import OCREngine
+from src.ocr_engine import OCREngine, OCRReader
+from src.readers import JsonReader
+from src.attributes import Criteria
 from src.automation import AutomationEngine
 from src.updater import AutoUpdater
-from src.ui.tabs import ValuesTab, SearchTab, KeysTab, T7Tab, SkillSpamTab
+from src.ui.tabs import ValuesTab, SearchTab, DungeonTab, T7Tab, SkillSpamTab
 from src.ui.components import LogWindow, StatusBar
 from src.ui.dialogs import HotkeySettingsDialog, NewPresetDialog, UpdateDialog, UpdateProgressDialog
 
@@ -56,10 +57,8 @@ class GameAutomation:
         self.hotkeys = DEFAULT_HOTKEYS.copy()
         self.colors = COLORS
         
-        # Posições para automação de chaves
-        self.key_position = None
-        self.orb_position = None
-        self.bp_position = None
+        self.regions = {}
+        self.json_path = ""
         
         # Skill spam
         self.skill_spam_running = False
@@ -79,9 +78,9 @@ class GameAutomation:
         
         # Carregar configurações
         self.load_config()
+        self._show_region()
         
         # Configurar hotkeys APÓS carregar config (para usar hotkeys salvos)
-        self._setup_local_hotkeys()
         self.setup_global_hotkeys()
         
         # Verificar atualizações automaticamente ao iniciar
@@ -155,7 +154,7 @@ class GameAutomation:
     def _build_tabs(self, parent):
         """Constrói as abas."""
         self.tabview = ctk.CTkTabview(
-            parent, 
+            parent, command=self._show_region,
             corner_radius=10,
             segmented_button_fg_color=("gray85", "gray25"),
             segmented_button_selected_color=("#3b82f6", "#2563eb"),
@@ -172,14 +171,14 @@ class GameAutomation:
         self.tabview.add("🎯 Valores Específicos")
         self.tabview.add("🔍 Busca de Atributos")
         self.tabview.add("⭐ Buscar T7")
-        self.tabview.add("🔑 Automação de Chaves")
+        self.tabview.add("🏰 Dungeons")
         self.tabview.add("⚡ Skill Spam")
         
         # Instanciar abas
         self.tab_values = ValuesTab(self.tabview.tab("🎯 Valores Específicos"), self)
         self.tab_search = SearchTab(self.tabview.tab("🔍 Busca de Atributos"), self)
         self.tab_t7 = T7Tab(self.tabview.tab("⭐ Buscar T7"), self)
-        self.tab_keys = KeysTab(self.tabview.tab("🔑 Automação de Chaves"), self)
+        self.tab_dungeon = DungeonTab(self.tabview.tab("🏰 Dungeons"), self)
         self.tab_skill_spam = SkillSpamTab(self.tabview.tab("⚡ Skill Spam"), self)
     
     def _build_controls(self, parent):
@@ -220,6 +219,10 @@ class GameAutomation:
             fg_color="gray40"
         )
         self.btn_test.pack(side="left")
+        self.source = ctk.CTkOptionMenu(
+            buttons_row, values=["OCR", "JSON"], command=self._change_source, width=105
+        )
+        self.source.pack(side="left", padx=12)
         
         self.region_label = ctk.CTkLabel(
             region_container, text="● Região não configurada",
@@ -350,7 +353,7 @@ class GameAutomation:
             fg_color="gray30", hover_color="gray40"
         ).pack(side="left")
     
-    def _setup_local_hotkeys(self):
+    def _setup_local_hotkeys(self, enabled):
         """Configura atalhos locais da janela."""
         # Remove TODOS os bindings de teclas de função e teclas comuns
         keys_to_unbind = [
@@ -369,6 +372,8 @@ class GameAutomation:
             except:
                 pass
         
+        if not enabled:
+            return
         # Configura os novos bindings
         self.root.bind(f'<{self.hotkeys["region"]}>', lambda e: self.select_region_visual())
         self.root.bind(f'<{self.hotkeys["test"]}>', lambda e: self.test_capture_detailed())
@@ -383,10 +388,17 @@ class GameAutomation:
             pass
         
         try:
-            keyboard.add_hotkey(self.hotkeys['region'].lower(), self.select_region_visual)
-            keyboard.add_hotkey(self.hotkeys['test'].lower(), self.test_capture_detailed)
-            keyboard.add_hotkey(self.hotkeys['start'].lower(), self.start_automation)
-            keyboard.add_hotkey(self.hotkeys['stop'].lower(), self.stop_automation)
+            self._setup_local_hotkeys(False)
+            for action, callback in (("region", self.select_region_visual),
+                                     ("test", self.test_capture_detailed),
+                                     ("start", self.start_automation)):
+                keyboard.add_hotkey(self.hotkeys[action].lower(), self.root.after, args=(0, callback))
+
+            def cancel():
+                self.automation.stop()
+                self.root.after(0, self.stop_automation)
+
+            keyboard.add_hotkey(self.hotkeys['stop'].lower(), cancel)
             
             # Hotkey do Skill Spam
             skill_spam_hotkey = self.tab_skill_spam.get_hotkey()
@@ -394,6 +406,8 @@ class GameAutomation:
             
             self.log(f"⌨️ Atalhos: {self.hotkeys['region']}/{self.hotkeys['test']}/{self.hotkeys['start']}/{self.hotkeys['stop']}")
         except Exception as e:
+            keyboard.unhook_all_hotkeys()
+            self._setup_local_hotkeys(True)
             self.log(f"⚠️ Erro ao configurar atalhos: {e}")
     
     # ============================================
@@ -402,6 +416,8 @@ class GameAutomation:
     
     def select_region_visual(self):
         """Captura tela e permite selecionar região visualmente."""
+        if self.is_running:
+            return
         self.log("📸 Capturando tela...")
         
         self.root.iconify()
@@ -490,6 +506,8 @@ class GameAutomation:
                     return
                 
                 self.region = (left, top, right, bottom)
+                self.regions["dungeon" if self._mode()[0] == "dungeon" else "item"] = self.region
+                self.source.set("OCR")
                 overlay.destroy()
                 self.root.deiconify()
                 
@@ -516,377 +534,113 @@ class GameAutomation:
         overlay.photo = photo
         overlay.focus_force()
     
-    def test_capture_detailed(self):
-        """Testa captura e mostra resultados."""
-        if not self.region:
-            messagebox.showwarning("Aviso", "Configure a região primeiro")
-            return
-        
-        try:
-            self.log("🔍 Testando captura...")
-            self.log_to_detail("\n" + "="*60, 'header')
-            self.log_to_detail("🔍 TESTE DE CAPTURA", 'header')
-            
-            screenshot = self.ocr.capture_region(self.region)
-            text, current_values = self.ocr.extract_text_with_processing(screenshot)
-            
-            self.log("=== Texto Capturado ===")
-            self.log(text if text.strip() else "(vazio)")
-            
-            self.log_to_detail(f"📄 Texto capturado:", 'info')
-            self.log_to_detail(text if text.strip() else "(nenhum texto)", 'info')
-            
-            if current_values:
-                self.log_to_detail(f"\n📊 Valores encontrados:", 'success')
-                for name, value in current_values.items():
-                    self.log_to_detail(f"  • {name.upper()}: {value}", 'success')
-                    self.log(f"✓ {name.upper()}: {value}")
+    def _mode(self):
+        return {
+            "🎯 Valores Específicos": ("values", self.tab_values),
+            "🔍 Busca de Atributos": ("attributes", self.tab_search),
+            "⭐ Buscar T7": ("t7", self.tab_t7),
+            "🏰 Dungeons": ("dungeon", self.tab_dungeon),
+        }.get(self.tabview.get(), (None, None))
+
+    def _change_source(self, value):
+        if value == "JSON":
+            path = filedialog.askopenfilename(title="Exportação autorizada", filetypes=[("JSON", "*.json")])
+            if path:
+                self.json_path = path
             else:
-                self.log_to_detail("⚠️ Nenhum atributo identificado", 'warning')
-                self.log("⚠️ Nenhum atributo identificado")
-            
-            # Popup
-            if current_values:
-                summary = "Valores encontrados:\n\n" + "\n".join(
-                    [f"{k.upper()}: {v}" for k, v in current_values.items()]
-                )
-            else:
-                summary = "Nenhum valor encontrado.\n\nTexto:\n" + (text[:200] if text else "(vazio)")
-            
-            messagebox.showinfo("🔍 Teste de Captura", summary)
-            
-        except Exception as e:
-            self.log(f"Erro: {e}")
-            messagebox.showerror("Erro", f"Erro ao capturar: {e}")
-    
-    def test_t7_capture(self):
-        """Testa captura de tiers T7 e mostra todos os atributos encontrados."""
-        if not self.region:
-            messagebox.showwarning("Aviso", "Configure a região primeiro (F1)")
-            return
-        
-        try:
-            self.log("🔍 Testando captura T7...")
-            self.log_to_detail("\n" + "="*60, 'header')
-            self.log_to_detail("🔍 TESTE DE CAPTURA T7", 'header')
-            self.log_to_detail("="*60, 'header')
-            
-            screenshot = self.ocr.capture_region(self.region)
-            
-            # Tenta múltiplas configurações de OCR para melhor resultado
-            from PIL import ImageEnhance, ImageOps
-            
-            all_results = []
-            
-            # Tentativa 1: Imagem normal
-            text1 = self.ocr.extract_text(screenshot)
-            tiers1 = self.ocr.extract_attributes_with_tiers(text1)
-            all_results.append(('Normal', tiers1))
-            
-            # Tentativa 2: Escala de cinza + contraste
-            gray = screenshot.convert('L')
-            enhanced = ImageEnhance.Contrast(gray).enhance(2.5)
-            text2 = self.ocr.extract_text(enhanced, '--psm 6')
-            tiers2 = self.ocr.extract_attributes_with_tiers(text2)
-            all_results.append(('Contraste', tiers2))
-            
-            # Tentativa 3: Inversão
-            inverted = ImageOps.invert(gray)
-            inv_contrast = ImageEnhance.Contrast(inverted).enhance(3.0)
-            text3 = self.ocr.extract_text(inv_contrast, '--psm 6')
-            tiers3 = self.ocr.extract_attributes_with_tiers(text3)
-            all_results.append(('Invertido', tiers3))
-            
-            # Tentativa 4: Brightness
-            bright = ImageEnhance.Brightness(gray).enhance(1.5)
-            text4 = self.ocr.extract_text(bright, '--psm 6')
-            tiers4 = self.ocr.extract_attributes_with_tiers(text4)
-            all_results.append(('Brilho', tiers4))
-            
-            # Pega o melhor resultado (mais atributos)
-            best_method, best_tiers = max(all_results, key=lambda x: len(x[1]))
-            
-            # Log detalhado
-            self.log_to_detail(f"\n📊 Melhor método: {best_method} ({len(best_tiers)} atributos)", 'info')
-            
-            has_t7 = False
-            t7_attrs = []
-            
-            if best_tiers:
-                self.log_to_detail(f"\n📋 Atributos encontrados:", 'info')
-                for attr in best_tiers:
-                    tier = attr['tier']
-                    name = attr['name'].upper()
-                    value = attr['value']
-                    
-                    if tier == 7:
-                        self.log_to_detail(f"  ⭐ T{tier} {name}: +{value}", 'success')
-                        self.log(f"⭐ T{tier} {name}: +{value}")
-                        has_t7 = True
-                        t7_attrs.append(f"T{tier} {name}: +{value}")
-                    elif tier >= 5:
-                        self.log_to_detail(f"  🔶 T{tier} {name}: +{value}", 'warning')
-                        self.log(f"🔶 T{tier} {name}: +{value}")
-                    else:
-                        self.log_to_detail(f"  ⚪ T{tier} {name}: +{value}", 'info')
-                        self.log(f"⚪ T{tier} {name}: +{value}")
-            else:
-                self.log_to_detail("⚠️ Nenhum atributo com tier detectado", 'warning')
-                self.log("⚠️ Nenhum atributo detectado")
-            
-            # Comparação de métodos
-            self.log_to_detail(f"\n📈 Comparação de métodos:", 'info')
-            for method, tiers in all_results:
-                self.log_to_detail(f"  • {method}: {len(tiers)} atributos", 'info')
-            
-            # Atualiza label na aba T7
-            if has_t7:
-                self.tab_t7.test_result_label.configure(
-                    text=f"⭐ T7 ENCONTRADO! ({len(best_tiers)} attrs)",
-                    text_color="#22c55e"
-                )
-            else:
-                self.tab_t7.test_result_label.configure(
-                    text=f"❌ Sem T7 ({len(best_tiers)} attrs detectados)",
-                    text_color="#ef4444"
-                )
-            
-            # Popup
-            if best_tiers:
-                summary = f"Método: {best_method}\n\nAtributos ({len(best_tiers)}):\n\n"
-                for attr in best_tiers:
-                    tier = attr['tier']
-                    name = attr['name'].upper()
-                    value = attr['value']
-                    prefix = "⭐" if tier == 7 else ("🔶" if tier >= 5 else "⚪")
-                    summary += f"{prefix} T{tier} {name}: +{value}\n"
-                
-                if has_t7:
-                    summary += f"\n🎉 T7 ENCONTRADO!"
-            else:
-                summary = f"Nenhum atributo com tier detectado.\n\nTexto bruto:\n{text1[:300]}"
-            
-            messagebox.showinfo("🔍 Teste T7", summary)
-            
-        except Exception as e:
-            self.log(f"Erro: {e}")
-            self.tab_t7.test_result_label.configure(
-                text=f"❌ Erro: {e}",
-                text_color="#ef4444"
-            )
-            messagebox.showerror("Erro", f"Erro ao capturar: {e}")
-    
-    # ============================================
-    # MÉTODOS DE VERIFICAÇÃO
-    # ============================================
-    
-    def check_target_reached(self, current_values):
-        """Verifica se os valores alvo foram atingidos."""
-        all_reached = True
-        details = []
-        
-        for entry in self.tab_values.entries:
-            name = entry.get_name().lower()
-            name = ' '.join(name.split())
-            target = entry.get_value()
-            
-            if not name or not target:
-                continue
-            
-            try:
-                target_val = float(target)
-                
-                if name not in current_values:
-                    all_reached = False
-                    details.append(f"❌ {name.upper()}: NÃO ENCONTRADO (alvo: ≥{target_val})")
-                    continue
-                
-                current_val = current_values[name]
-                
-                if current_val >= target_val:
-                    details.append(f"✅ {name.upper()}: {current_val} (alvo: ≥{target_val}) - ATINGIDO!")
-                else:
-                    all_reached = False
-                    diff = target_val - current_val
-                    details.append(f"⏳ {name.upper()}: {current_val} (falta: {diff:.1f})")
-            except ValueError:
-                continue
-        
-        return all_reached, "\n".join(details)
-    
-    def check_attributes_found(self, current_values):
-        """Verifica se os atributos desejados estão presentes."""
-        return self._check_attributes_generic(
-            self.tab_search.entries,
-            self.tab_search.get_mode(),
-            self.tab_search.get_min_count(),
-            current_values
-        )
-    
-    def check_keys_attributes(self, current_values):
-        """Verifica se a chave tem os atributos desejados."""
-        return self._check_attributes_generic(
-            self.tab_keys.entries,
-            self.tab_keys.get_mode(),
-            self.tab_keys.get_min_count(),
-            current_values
-        )
-    
-    def _match_attribute(self, search_name, found_name):
-        """
-        Verifica se o atributo buscado corresponde ao encontrado.
-        Usa comparação EXATA para evitar falsos positivos.
-        """
-        search_name = search_name.lower().strip()
-        found_name = found_name.lower().strip()
-        
-        # Normaliza espaços múltiplos
-        search_name = ' '.join(search_name.split())
-        found_name = ' '.join(found_name.split())
-        
-        # Comparação EXATA
-        return search_name == found_name
-    
-    def _check_attributes_generic(self, entries, mode, min_count_str, current_values):
-        """Verificação genérica de atributos."""
-        required_must_have = []
-        required_optional = []
-        
-        for entry in entries:
-            name = entry.get_name().lower()
-            name = ' '.join(name.split())
-            if name:
-                if entry.is_required():
-                    required_must_have.append(name)
-                else:
-                    required_optional.append(name)
-        
-        all_attrs = required_must_have + required_optional
-        
-        if not all_attrs:
-            return False, "❌ Nenhum atributo especificado"
-        
-        # Normaliza valores atuais
-        normalized_current = {k.lower().strip(): v for k, v in current_values.items()}
-        
-        found_must_have = []
-        missing_must_have = []
-        found_optional = []
-        details = []
-        
-        # Verifica obrigatórios
-        for attr_name in required_must_have:
-            found_value = None
-            for current_key, current_val in normalized_current.items():
-                if self._match_attribute(attr_name, current_key):
-                    found_value = current_val
-                    break
-            
-            if found_value is not None:
-                found_must_have.append(attr_name)
-                details.append(f"⭐ {attr_name.upper()}: {found_value} - OBRIGATÓRIO!")
-            else:
-                missing_must_have.append(attr_name)
-                details.append(f"❌ {attr_name.upper()}: OBRIGATÓRIO NÃO ENCONTRADO")
-        
-        # Verifica opcionais
-        for attr_name in required_optional:
-            found_value = None
-            for current_key, current_val in normalized_current.items():
-                if self._match_attribute(attr_name, current_key):
-                    found_value = current_val
-                    break
-            
-            if found_value is not None:
-                found_optional.append(attr_name)
-                details.append(f"✅ {attr_name.upper()}: {found_value}")
-            else:
-                details.append(f"❌ {attr_name.upper()}: NÃO ENCONTRADO")
-        
-        total_found = len(found_must_have) + len(found_optional)
-        
-        if mode == "ALL":
-            success = (total_found == len(all_attrs))
-            details.insert(0, f"📊 Modo: TODOS - {total_found}/{len(all_attrs)}")
+                self.source.set("OCR")
+        self._show_region()
+
+    def _show_region(self):
+        mode, _ = self._mode()
+        self.region = self.regions.get("dungeon" if mode == "dungeon" else "item")
+        if self.source.get() == "JSON":
+            label = f"JSON • {self.json_path}"
+        elif self.region:
+            x, y, right, bottom = self.region
+            label = f"Região de {'dungeon' if mode == 'dungeon' else 'item'} • {right-x}×{bottom-y} px"
         else:
-            try:
-                min_required = int(min_count_str)
-            except:
-                min_required = 1
-            
-            all_must_have_found = (len(missing_must_have) == 0)
-            enough_total = (total_found >= min_required)
-            
-            success = all_must_have_found and enough_total
-            details.insert(0, f"📊 Modo: MÍNIMO - {total_found}/{len(all_attrs)} (precisa: {min_required})")
-        
-        return success, "\n".join(details)
-    
-    # ============================================
-    # MÉTODOS DE AUTOMAÇÃO
-    # ============================================
-    
-    def start_automation(self):
-        """Inicia a automação."""
+            label = "Selecione a região com " + self.hotkeys["region"]
+        self.region_label.configure(text=label)
+
+    def _reader(self, mode):
+        dungeon = mode == "dungeon"
+        if self.source.get() == "JSON":
+            return JsonReader(self.json_path, dungeon)
+        region = self.regions.get("dungeon" if dungeon else "item")
+        if not region:
+            raise ValueError("Selecione a região desta aba primeiro.")
+        return OCRReader(region, dungeon)
+
+    def test_capture_detailed(self):
+        """Prévia e automação usam a mesma fonte e as mesmas regras."""
         if self.is_running:
-            return  # Silenciosamente ignora se já está rodando
-        
-        if not self.region:
-            messagebox.showwarning("Aviso", "Configure a região primeiro")
             return
-        
-        # Detecta aba ativa
-        active_tab_name = self.tabview.get()
-        
-        if active_tab_name == "🎯 Valores Específicos":
-            if not any(e.get_name() and e.get_value() for e in self.tab_values.entries):
-                messagebox.showwarning("Aviso", "Defina pelo menos um atributo alvo")
-                return
-            mode = 'values'
-            
-        elif active_tab_name == "🔍 Busca de Atributos":
-            if not any(e.get_name() for e in self.tab_search.entries):
-                messagebox.showwarning("Aviso", "Defina pelo menos um atributo")
-                return
-            mode = 'attributes'
-        
-        elif active_tab_name == "⭐ Buscar T7":
-            # Verifica se modo específico tem atributos definidos
-            if self.tab_t7.get_mode() == "SPECIFIC":
-                if not self.tab_t7.get_specific_attributes():
-                    messagebox.showwarning("Aviso", "Defina pelo menos um atributo específico para T7")
-                    return
-            mode = 't7'
-            
-        else:  # Automação de Chaves
-            if not any(e.get_name() for e in self.tab_keys.entries):
-                messagebox.showwarning("Aviso", "Defina pelo menos um atributo")
-                return
-            if not self.key_position:
-                messagebox.showwarning("Aviso", "Configure a posição da chave")
-                return
-            if not self.orb_position:
-                messagebox.showwarning("Aviso", "Configure a posição do Orb")
-                return
-            if not self.bp_position:
-                messagebox.showwarning("Aviso", "Configure a posição da BP")
-                return
-            mode = 'keys'
-        
+        mode, tab = self._mode()
+        if not mode:
+            return
+        try:
+            reading = self._reader(mode).read()
+            lines = []
+            if reading.implicits:
+                lines.extend(["Implicits (fora da busca)", *map(str, reading.implicits), ""])
+            lines.extend(["Modifiers", *map(str, reading.modifiers)])
+            if reading.button:
+                lines.append(f"Reroll Mods em {reading.button}")
+            if reading.text:
+                self.log_to_detail(reading.text)
+            try:
+                reading.validate(mode == "dungeon", mode == "t7")
+                criteria = Criteria.from_tab(mode, tab)
+                if any(rule.tier is not None for rule in criteria.rules):
+                    reading.validate(False, True)
+                found, reason = criteria.check(reading.modifiers)
+                lines.extend(["", ("Alvo atingido" if found else "Alvo pendente") + " • " + reason])
+            except ValueError as exc:
+                lines.extend(["", str(exc)])
+                if not reading.modifiers:
+                    lines.append(reading.text[:300])
+            if mode == "t7":
+                n = sum(a.tier == 7 for a in reading.modifiers)
+                self.tab_t7.test_result_label.configure(text=f"{n} atributo(s) T7")
+            summary = "\n".join(lines)
+            self.log_to_detail(summary)
+            messagebox.showinfo("Teste sem cliques", summary)
+        except Exception as exc:
+            messagebox.showerror("Erro de leitura", str(exc))
+
+    def start_automation(self):
+        if self.is_running:
+            return
+        mode, tab = self._mode()
+        if not mode:
+            return
+        try:
+            criteria = Criteria.from_tab(mode, tab)
+            reader = self._reader(mode)
+            if mode == "dungeon" and isinstance(reader, JsonReader):
+                raise ValueError("Use OCR em Dungeons para confirmar a posição de Reroll Mods.")
+            delay = float(self.delay_var.get().replace(",", "."))
+            click_delay = float(self.click_delay_var.get().replace(",", ".")) / 1000
+            limit = int(self.max_attempts_var.get())
+            if not (0 < delay < float("inf") and 0 <= click_delay < float("inf") and limit > 0):
+                raise ValueError("Verifique os intervalos e o limite de tentativas.")
+        except ValueError as exc:
+            messagebox.showwarning("Verifique a configuração", str(exc))
+            return
+        if not self.automation.start(mode, reader, criteria, delay, click_delay, limit):
+            self.update_status("Aguarde o fim da leitura anterior antes de iniciar novamente.", "warning")
+            return
         self.is_running = True
         self.start_button.configure(state="disabled")
         self.stop_button.configure(state="normal")
-        self.update_status("▶️ Iniciando...", 'info')
-        
-        self.automation.start(mode)
-        self.log(f"▶️ Automação INICIADA ({mode})")
-    
+        self.update_status("▶️ Iniciando...", "info")
+        self.log(f"▶️ Automação iniciada ({mode})")
+
     def stop_automation(self):
         """Para a automação."""
         self.is_running = False
         self.automation.stop()
-        
-        time.sleep(0.1)
         
         try:
             self.start_button.configure(state="normal")
@@ -1046,58 +800,10 @@ class GameAutomation:
                 break
     
     # ============================================
-    # MÉTODOS DE CAPTURA DE POSIÇÃO
+    # PRESETS
     # ============================================
     
-    def capture_key_position(self):
-        """Captura posição da chave."""
-        self._capture_position("CHAVE", self._set_key_position)
-    
-    def capture_orb_position(self):
-        """Captura posição do Orb."""
-        self._capture_position("ORB OF CHANCE", self._set_orb_position)
-    
-    def capture_bp_position(self):
-        """Captura posição da BP."""
-        self._capture_position("BP (slot vazio)", self._set_bp_position)
-    
-    def _capture_position(self, name, callback):
-        """Captura genérica de posição."""
-        self.log(f"Posicione o mouse sobre {name} e pressione ENTER...")
-        messagebox.showinfo(
-            f"Capturar Posição",
-            f"Posicione o mouse sobre {name}\ne pressione ENTER"
-        )
-        
-        def wait_for_enter():
-            keyboard.wait('enter')
-            pos = pyautogui.position()
-            callback(pos)
-        
-        threading.Thread(target=wait_for_enter, daemon=True).start()
-    
-    def _set_key_position(self, pos):
-        self.key_position = pos
-        self.tab_keys.key_capture.set_position(pos[0], pos[1])
-        self.log(f"✓ Posição da chave: {pos}")
-        self.save_config()
-    
-    def _set_orb_position(self, pos):
-        self.orb_position = pos
-        self.tab_keys.orb_capture.set_position(pos[0], pos[1])
-        self.log(f"✓ Posição do orb: {pos}")
-        self.save_config()
-    
-    def _set_bp_position(self, pos):
-        self.bp_position = pos
-        self.tab_keys.bp_capture.set_position(pos[0], pos[1])
-        self.log(f"✓ Posição da BP: {pos}")
-        self.save_config()
-    
-    # ============================================
-    # MÉTODOS DE PRESETS
-    # ============================================
-    
+
     def on_preset_selected(self, tab_type, name):
         """Callback quando um preset é selecionado."""
         if name == "+ Novo Preset":
@@ -1152,7 +858,7 @@ class GameAutomation:
         elif tab_type == 't7':
             return self.tab_t7.preset_selector
         else:
-            return self.tab_keys.preset_selector
+            return self.tab_dungeon.preset_selector
     
     def _create_new_preset_dialog(self, tab_type):
         """Abre diálogo para criar novo preset."""
@@ -1181,9 +887,9 @@ class GameAutomation:
             data = self.tab_t7.get_entries_data()
         else:
             data = {
-                'attributes': self.tab_keys.get_entries_data(),
-                'mode': self.tab_keys.get_mode(),
-                'min_count': self.tab_keys.get_min_count()
+                'attributes': self.tab_dungeon.get_entries_data(),
+                'mode': self.tab_dungeon.get_mode(),
+                'min_count': self.tab_dungeon.get_min_count()
             }
         
         self.preset_manager.save_preset(tab_type, name, data)
@@ -1196,7 +902,7 @@ class GameAutomation:
             return
         
         data = self.preset_manager.get_preset(tab_type, name)
-        if not data:
+        if data is None:
             return
         
         if tab_type == 'values':
@@ -1209,8 +915,8 @@ class GameAutomation:
             self.tab_t7.load_data(data)
             self.tab_t7.preset_selector.set_selected(name)
         else:
-            self.tab_keys.load_data(data)
-            self.tab_keys.preset_selector.set_selected(name)
+            self.tab_dungeon.load_data(data)
+            self.tab_dungeon.preset_selector.set_selected(name)
         
         self.log(f"📂 Preset '{name}' carregado")
     
@@ -1218,7 +924,7 @@ class GameAutomation:
         """Atualiza os combos de presets."""
         self.preset_manager.ensure_default_presets()
         
-        for tab_type in ['values', 'search', 't7', 'keys']:
+        for tab_type in ['values', 'search', 't7', 'dungeon']:
             names = self.preset_manager.get_preset_names(tab_type) + ["+ Novo Preset"]
             combo = self._get_preset_combo(tab_type)
             combo.update_values(names)
@@ -1235,16 +941,18 @@ class GameAutomation:
                 "🎯 Valores Específicos": 0,
                 "🔍 Busca de Atributos": 1,
                 "⭐ Buscar T7": 2,
-                "🔑 Automação de Chaves": 3,
+                "🏰 Dungeons": 3,
                 "⚡ Skill Spam": 4
             }
             active_tab = tab_map.get(active_tab_name, 0)
             
             config = {
-                'region': self.region,
+                'regions': self.regions,
+                'source': self.source.get(),
+                'json_path': self.json_path,
                 'attributes': self.tab_values.get_entries_data(),
                 'search_attributes': self.tab_search.get_entries_data(),
-                'keys_attributes': self.tab_keys.get_entries_data(),
+                'dungeon_attributes': self.tab_dungeon.get_entries_data(),
                 't7_config': self.tab_t7.get_entries_data(),
                 'skill_spam_config': self.tab_skill_spam.get_entries_data(),
                 'delay': self.delay_var.get(),
@@ -1253,11 +961,8 @@ class GameAutomation:
                 'active_tab': active_tab,
                 'min_attributes_mode': self.tab_search.get_mode(),
                 'min_attributes_count': self.tab_search.get_min_count(),
-                'keys_min_mode': self.tab_keys.get_mode(),
-                'keys_min_count': self.tab_keys.get_min_count(),
-                'key_position': self.key_position,
-                'orb_position': self.orb_position,
-                'bp_position': self.bp_position,
+                'dungeon_min_mode': self.tab_dungeon.get_mode(),
+                'dungeon_min_count': self.tab_dungeon.get_min_count(),
                 'hotkeys': self.hotkeys
             }
             
@@ -1271,18 +976,13 @@ class GameAutomation:
         try:
             config = self.config_manager.load_config()
             if not config:
-                self.log("📋 Nenhuma configuração anterior")
+                self._update_preset_combos()
                 return
-            
-            # Região
-            if config.get('region'):
-                self.region = tuple(config['region'])
-                left, top, right, bottom = self.region
-                self.region_label.configure(
-                    text=f"✓ Região: {right-left}x{bottom-top}px",
-                    text_color=self.colors['success']
-                )
-            
+
+            self.regions = config.get("regions", {"item": config.get("region")})
+            self.json_path = config.get("json_path", "")
+            if config.get("source") == "JSON" and self.json_path:
+                self.source.set("JSON")
             # Delays
             if config.get('delay'):
                 self.delay_var.set(config['delay'])
@@ -1291,60 +991,18 @@ class GameAutomation:
             if config.get('max_attempts'):
                 self.max_attempts_var.set(config['max_attempts'])
             
-            # Atributos
-            if config.get('attributes'):
-                self.tab_values.clear_entries()
-                for attr in config['attributes']:
-                    self.tab_values.add_row(attr.get('name', ''), attr.get('value', ''))
-                if not self.tab_values.entries:
-                    self.tab_values.add_row()
-            
-            if config.get('search_attributes'):
-                self.tab_search.clear_entries()
-                for attr in config['search_attributes']:
-                    if isinstance(attr, str):
-                        self.tab_search.add_row(attr, False)
-                    else:
-                        self.tab_search.add_row(attr.get('name', ''), attr.get('required', False))
-                if not self.tab_search.entries:
-                    self.tab_search.add_row()
-            
-            if config.get('keys_attributes'):
-                self.tab_keys.clear_entries()
-                for attr in config['keys_attributes']:
-                    if isinstance(attr, str):
-                        self.tab_keys.add_row(attr, False)
-                    else:
-                        self.tab_keys.add_row(attr.get('name', ''), attr.get('required', False))
-                if not self.tab_keys.entries:
-                    self.tab_keys.add_row()
-            
-            # Modos
-            if config.get('min_attributes_mode'):
-                self.tab_search.min_mode_var.set(config['min_attributes_mode'])
-            if config.get('min_attributes_count'):
-                self.tab_search.min_count_entry.delete(0, "end")
-                self.tab_search.min_count_entry.insert(0, config['min_attributes_count'])
-            
-            if config.get('keys_min_mode'):
-                self.tab_keys.min_mode_var.set(config['keys_min_mode'])
-            if config.get('keys_min_count'):
-                self.tab_keys.min_count_entry.delete(0, "end")
-                self.tab_keys.min_count_entry.insert(0, config['keys_min_count'])
-            
-            # Posições
-            if config.get('key_position'):
-                self.key_position = tuple(config['key_position'])
-                self.tab_keys.key_capture.set_position(*self.key_position)
-            
-            if config.get('orb_position'):
-                self.orb_position = tuple(config['orb_position'])
-                self.tab_keys.orb_capture.set_position(*self.orb_position)
-            
-            if config.get('bp_position'):
-                self.bp_position = tuple(config['bp_position'])
-                self.tab_keys.bp_capture.set_position(*self.bp_position)
-            
+            self.tab_values.load_data(config.get("attributes", []))
+            self.tab_search.load_data({
+                "attributes": config.get("search_attributes", []),
+                "mode": config.get("min_attributes_mode", "ALL"),
+                "min_count": config.get("min_attributes_count", "3"),
+            })
+            self.tab_dungeon.load_data({
+                "attributes": config.get("dungeon_attributes", []),
+                "mode": config.get("dungeon_min_mode", "ALL"),
+                "min_count": config.get("dungeon_min_count", "2"),
+            })
+
             # Configuração T7
             if config.get('t7_config'):
                 self.tab_t7.load_data(config['t7_config'])
@@ -1356,7 +1014,7 @@ class GameAutomation:
             # Aba ativa
             if config.get('active_tab') is not None:
                 try:
-                    tab_names = ["🎯 Valores Específicos", "🔍 Busca de Atributos", "⭐ Buscar T7", "🔑 Automação de Chaves", "⚡ Skill Spam"]
+                    tab_names = ["🎯 Valores Específicos", "🔍 Busca de Atributos", "⭐ Buscar T7", "🏰 Dungeons", "⚡ Skill Spam"]
                     idx = config['active_tab']
                     if 0 <= idx < len(tab_names):
                         self.tabview.set(tab_names[idx])
@@ -1432,7 +1090,6 @@ class GameAutomation:
         def on_save(new_hotkeys):
             self.hotkeys = new_hotkeys
             self._update_hotkey_labels()
-            self._setup_local_hotkeys()
             self.setup_global_hotkeys()
             self.save_config()
         
@@ -1444,7 +1101,7 @@ class GameAutomation:
         self.btn_test.configure(text=f"🔍 Testar Captura ({self.hotkeys['test']})")
         self.start_button.configure(text=f"▶ INICIAR ({self.hotkeys['start']})")
         self.stop_button.configure(text=f"⬛ PARAR ({self.hotkeys['stop']})")
-        self.tab_keys.update_instructions(self.hotkeys)
+        self.tab_dungeon.update_instructions(self.hotkeys)
         self.tab_t7.update_instructions(self.hotkeys)
     
     def _check_updates_auto(self):
@@ -1522,6 +1179,7 @@ class GameAutomation:
     
     def _on_closing(self):
         """Callback ao fechar."""
+        self.automation.stop()
         self.save_config()
         self.log("💾 Configurações salvas")
         self.root.destroy()

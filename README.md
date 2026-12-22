@@ -1,144 +1,77 @@
-# ⚡ Reroll do Cadeiras v1.2.0
+# Reroll do Cadeiras
 
-Ferramenta de automação para reroll de atributos em jogos.
+Ferramenta em Python para leitura de itens e dos seis modificadores da tela Dungeons do VisionOT. Use automação somente onde ela for autorizada. Verifique as [regras do servidor](https://visionot.online/terms) antes de ativar cliques.
 
-**por Victor Gomes de Sá**
+## Execução no Windows
 
-## ✨ Funcionalidades
+Use Python 3.10 ou mais recente. O ambiente local de validação usa Python 3.12. Na raiz do projeto, execute no PowerShell
 
-- **🎯 Valores Específicos** - Rola até atingir valores mínimos de atributos
-- **🔍 Busca de Atributos** - Procura por atributos específicos (todos ou mínimo)
-- **⭐ Buscar T7** - Rola até encontrar atributos Tier 7 (qualquer ou específico)
-- **🔑 Automação de Chaves** - Automação com Orb of Chance
-- **⚡ Skill Spam** - Envia teclas automaticamente para um programa (novo!)
-
-## 🆕 Novidades v1.2.0
-
-- Nova aba **Skill Spam** para enviar teclas automaticamente
-- Aba **Buscar T7** com detecção de tiers
-- Abas maiores e mais legíveis
-- Correção de bugs nos hotkeys remapeados
-- Código refatorado em módulos
-
-## 📁 Estrutura do Projeto
-
-```
-windsurf-project-2/
-├── main.py                    # Ponto de entrada principal
-├── game_automation.py         # Versão legada (arquivo único)
-├── requirements.txt           # Dependências Python
-├── src/                       # Módulos refatorados
-│   ├── __init__.py
-│   ├── config.py              # Configurações e constantes
-│   ├── app.py                 # Aplicação principal (GameAutomation)
-│   ├── automation.py          # Motor de automação
-│   ├── ocr_engine.py          # Motor de OCR (Tesseract)
-│   ├── presets.py             # Gerenciamento de presets
-│   ├── splash.py              # Splash screen
-│   ├── updater.py             # Sistema de auto-atualização
-│   └── ui/                    # Componentes de interface
-│       ├── __init__.py
-│       ├── components.py      # Widgets reutilizáveis
-│       ├── dialogs.py         # Diálogos e modais
-│       └── tabs.py            # Abas da interface
-├── tesseract_portable/        # Tesseract OCR portátil
-├── icone.png                  # Ícone da aplicação
-└── icone.ico                  # Ícone para Windows
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
 
-## 🚀 Como Executar
+Se o ambiente já estiver preparado, basta a última linha. Para OCR, use Tesseract com o idioma inglês na instalação padrão do Windows ou coloque o executável em `tesseract_portable/tesseract.exe` e o [modelo inglês](https://github.com/tesseract-ocr/tessdata_fast/blob/main/eng.traineddata) em `tesseract_portable/tessdata/eng.traineddata`. Os binários e o ambiente virtual ficam fora do Git.
 
-### Versão Refatorada (Recomendada)
-```bash
-python main.py
+## Primeiro teste sem gastar recursos
+
+1. Escolha a aba e a fonte **OCR**. No jogo, exiba a tooltip ou a tela do NPC.
+2. Pressione **F1** e arraste para selecionar a região. Itens e dungeons têm regiões independentes. Use a escala das capturas de referência e evite incluir outra tooltip.
+3. Volte ao jogo e pressione **F3**. Confira a leitura e o resultado das regras. O teste não clica. Se faltar uma linha, refaça o recorte antes de usar F5.
+4. Configure o intervalo e o limite de rerolls. Com o VisionOT em primeiro plano, use **F5** para iniciar e **F6** para parar. Os atalhos são remapeáveis. As regras são fixadas no início de cada execução.
+
+O programa avalia o estado inicial e o resultado do último clique permitido. Falhas de leitura detectadas interrompem o ciclo. O OCR pode confundir um nome, número ou tier mesmo em uma leitura aparentemente completa.
+
+### Itens
+
+Selecione os quadros inteiros de **Implicits** e **Modifiers**, incluindo as bordas. Também é possível selecionar só o texto de Modifiers. Na leitura completa, Implicits aparecem no teste e ficam fora dos critérios. Qualidade, nível, requisitos e o aprimoramento no título também ficam fora da busca. Para rerrolar, mantenha o cursor sobre o item. A ação é Shift + clique esquerdo.
+
+- **Valores Específicos** exige o mínimo de cada linha. Para Health de pelo menos 800 em T4, digite `Health`, `800` e `4`. Para percentuais, use o nome da tela e o sufixo % no valor, como `Health Regen` e `32%`. O nome `Health Percent` continua aceitando o mínimo `32` de presets antigos.
+- **Busca de Atributos** permite deixar o mínimo ou tier vazios. Para combinar T4 Health e T6 Health Percent, adicione duas linhas e use Todos. Tier é exato. Uma linha lida só pode atender a um requisito por vez.
+- **Buscar T7** aceita qualquer T7 ou um dos nomes exatos separados por vírgulas. Uma leitura sem nenhum tier interrompe buscas que exigem tiers.
+
+### Dungeons
+
+No Dungeon Master, escolha a dungeon e adicione os seis mods. Selecione com F1 a coluna central inteira, desde MODIFIERS até abaixo de **Reroll Mods**, incluindo as bordas laterais dos slots. Cadastre os nomes como aparecem na tela, sem T3, valor ou Stat Multiplier. Maiúsculas e espaços repetidos são ignorados.
+
+Para aceitar Boss Life e pelo menos um entre Dodge Chance e Spell Avoid, adicione os três nomes, marque Boss Life como obrigatório e escolha Mínimo 2. Em Todos, cada nome precisa aparecer. A lista de candidatos pode ter mais de seis nomes no modo Mínimo.
+
+Cada clique em Reroll Mods troca os seis juntos e pode consumir recursos. O leitor valida a legenda, a posição e seis linhas completas. Golden Realm, Abyss Realm, Iced Realm, Tar Realm, Thunder Realm e Boss Clone podem aparecer apenas pelo nome. O Stat Multiplier não conta como mod nem como valor do mod especial. Os demais mods exigem tier e valor. Se os seis resultados permanecerem idênticos, o ciclo para. Não há clique em Max Mods ou Enter Dungeon. O fluxo antigo de chave, Orb e mochila foi retirado da aplicação modular. Os presets antigos de chaves ficam separados dos novos presets de dungeon.
+
+## Arquitetura e investigação da leitura direta
+
+- `main.py` mostra o splash e inicia `GameAutomation` em `src/app.py`. A interface e os presets ficam em `src/ui/` e `src/presets.py`. Atalhos, regiões e configurações são locais. A consulta de versões usa `src/updater.py`. Skill Spam continua independente dos rerolls. `game_automation.py` é a versão legada, sem as mudanças desta season.
+- `src/readers.py` define o contrato `Reader.read() -> Reading`. `src/ocr_engine.py` implementa a captura e o OCR. `src/attributes.py` mantém valor decimal, sinal, percentual, nome e tier por ocorrência e avalia combinações. `src/automation.py` recebe a fonte e os critérios e decide quando parar.
+- O cliente observado foi **VisionOT - Chernobyl**, com versão de arquivo Windows **1.0.0.0**. Isso não confirma o número da season nem a versão do conteúdo. A consulta ao [site oficial](https://visionot.online/) e à [página de download](https://visionot.online/download) não identificou uma API pública para obter o estado corrente dos mods. As páginas acessíveis durante a análise não permitiram confirmar autorização para automação.
+- Existem módulos locais `item_tooltip` e `dungeons`. Os arquivos Lua examinados não eram texto UTF-8 legível. Não foram decodificados, executados ou modificados. Nos três logs de console recentes, apareceram referências a atualizações de interface, sem os exemplos de valores ou listas estruturadas pesquisados. Não se leu tráfego, memória ou dumps.
+- A [leitura de memória no Windows](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-readprocessmemory) exige acesso de leitura e uma região acessível. Não foi identificado contrato autorizado que descreva os dados. O projeto não abre o processo para ler memória. A [acessibilidade via UI Automation](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/ui-automation-support-for-the-tooltip-control-type) depende de o cliente expor controles e texto. A verificação ao vivo ficou inconclusiva por erro de registro do ambiente de automação do Windows (`windows.uiAccess`, 0x80070005).
+- A fonte padrão é OCR. A detecção geométrica usa as molduras douradas e as medidas das capturas fornecidas. Mudanças de escala, cores ou espaçamento podem exigir recalibração. O teste das capturas cobriu 5 implícitos, 13 modificadores de itens e 6 mods de dungeon. T7 foi exercitado com texto de teste.
+
+### Fonte JSON opcional
+
+A opção **JSON** lê um arquivo local gerado por um exportador autorizado independente. É um contrato do projeto. Não há indicação de que o VisionOT produza esse arquivo nativamente. A leitura de itens por JSON dispensa F1, Tesseract e screenshots. Dungeons aceita JSON para F3. Para clicar, requer OCR para validar o botão na tela. Não há troca automática de fonte durante um ciclo.
+
+```json
+{
+  "kind": "item",
+  "revision": 42,
+  "timestamp_ms": 0,
+  "implicits": [{"name": "Health", "value": 304}],
+  "modifiers": [
+    {"name": "Health", "value": 825, "tier": 4},
+    {"name": "Health Percent", "value": 32, "tier": 6, "percent": true},
+    {"name": "All Spells", "value": 8}
+  ]
+}
 ```
 
-### Versão Legada (Arquivo Único)
-```bash
-python game_automation.py
+O exportador deve publicar o arquivo completo de forma atômica, preencher `timestamp_ms` com a hora Unix real em milissegundos e incrementar `revision` a cada novo resultado. O exemplo com zero é rejeitado deliberadamente. Limites de 3 segundos e 64 KiB. Para `kind` igual a `dungeon`, informe seis modificadores. Golden Realm, Abyss Realm, Iced Realm, Tar Realm, Thunder Realm e Boss Clone podem omitir o valor e o tier juntos. Um futuro adaptador autorizado pode implementar o mesmo contrato e ser selecionado em `GameAutomation._reader`.
+
+## Testes
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-## 📦 Dependências
-
-```bash
-pip install -r requirements.txt
-```
-
-Dependências principais:
-- `customtkinter` - Interface moderna
-- `pytesseract` - OCR
-- `pyautogui` - Automação de mouse/teclado
-- `keyboard` - Captura de teclas globais
-- `Pillow` - Processamento de imagens
-
-## 🔧 Módulos
-
-### `config.py`
-Centraliza todas as configurações:
-- Versão do app
-- Caminhos do sistema
-- Cores e temas
-- Atalhos padrão
-- Atributos especiais do jogo
-
-### `app.py`
-Classe principal `GameAutomation`:
-- Gerencia a interface
-- Coordena os outros módulos
-- Salva/carrega configurações
-
-### `automation.py`
-Motor de automação `AutomationEngine`:
-- Loop de valores específicos
-- Loop de busca de atributos
-- Loop de automação de chaves
-
-### `ocr_engine.py`
-Motor de OCR `OCREngine`:
-- Captura de tela
-- Extração de texto
-- Processamento de imagem
-- Correções de OCR
-
-### `presets.py`
-Gerenciadores:
-- `PresetManager` - Presets de configuração
-- `ConfigManager` - Configurações gerais
-
-### `ui/components.py`
-Widgets reutilizáveis:
-- `AttributeRow` - Linha de atributo
-- `PresetSelector` - Seletor de presets
-- `PositionCapture` - Captura de posição
-- `LogWindow` - Janela de log
-
-### `ui/tabs.py`
-Abas da interface:
-- `ValuesTab` - Valores específicos
-- `SearchTab` - Busca de atributos
-- `KeysTab` - Automação de chaves
-
-### `ui/dialogs.py`
-Diálogos:
-- `HotkeySettingsDialog` - Configuração de atalhos
-- `NewPresetDialog` - Criar preset
-- `UpdateDialog` - Atualização disponível
-
-## ⌨️ Atalhos Padrão
-
-| Ação | Tecla |
-|------|-------|
-| Selecionar Região | F1 |
-| Testar Captura | F3 |
-| Iniciar | F5 |
-| Parar | F6 |
-
-## 🔄 Versionamento
-
-Versão atual: **1.1.0**
-
-O sistema verifica atualizações automaticamente via GitHub Releases.
-
-## 📝 Licença
-
-Projeto pessoal de Victor Gomes de Sá.
+Os testes simulam o mouse e o teclado. A validação visual com as capturas da season deve ser repetida quando mudar a interface.
