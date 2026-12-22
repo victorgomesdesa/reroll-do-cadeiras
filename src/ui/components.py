@@ -79,7 +79,8 @@ def segmented(parent, values, command):
 
 class ReadingCard:
     """Última leitura da tela, com o que atende ao alvo."""
-    STATES = {"ok": (CHECK, "atende", 'ok'), "bad": (CROSS, "não atende", 'bad'), "": ("", "fora do alvo", 'muted')}
+    STATES = {"ok": (CHECK, "atende", 'ok'), "bad": (CROSS, "não atende", 'bad'), "": ("", "fora do alvo", 'muted'),
+              None: ("", "não comparado", 'muted')}
 
     def __init__(self, parent, on_test):
         self.frame = ctk.CTkFrame(parent, fg_color=THEME['card'], corner_radius=9)
@@ -94,7 +95,7 @@ class ReadingCard:
         self.show([], "Nenhuma leitura ainda. Teste sem clicar antes de iniciar.")
 
     def show(self, rows, note="", color='muted'):
-        """rows: (nome, valor, tier, estado), com estado "ok", "bad" ou "" (fora do alvo)."""
+        """rows: (nome, valor, tier, estado), com estado "ok", "bad", "" (fora do alvo) ou None (não comparado)."""
         for child in self.rows.winfo_children():
             child.destroy()
         for name, value, tier, state in rows:

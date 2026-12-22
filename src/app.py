@@ -550,9 +550,9 @@ class GameAutomation:
 
     @staticmethod
     def _card_rows(modifiers, criteria):
-        """Linhas da última leitura. Sem critérios válidos, nenhuma linha é julgada."""
+        """Linhas da última leitura. Sem critérios válidos ou com leitura incompleta, nenhuma é julgada."""
         states = {near: "ok" if ok else "bad" for _, near, ok in criteria.compare(modifiers)} if criteria else {}
-        return [(attr.key.title(), value_text(attr), tier_text(attr), states.get(index, ""))
+        return [(attr.key.title(), value_text(attr), tier_text(attr), states.get(index, "" if criteria else None))
                 for index, attr in enumerate(modifiers)]
 
     def show_progress(self, mode, modifiers, criteria, attempts, limit):

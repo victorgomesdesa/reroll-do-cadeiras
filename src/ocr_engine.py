@@ -57,6 +57,22 @@ def prepare(image, low=65, high=190):
     return ink.resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS)
 
 
+def prepare_gray(image, filter=Image.Resampling.LANCZOS):
+    """Segunda leitura, só para conferir uma linha que a principal não entendeu."""
+    return ImageOps.grayscale(image).resize((image.width * 3, image.height * 3), filter)
+
+
+def numbers(text):
+    """Os números de cada linha, na ordem."""
+    return [re.findall(r"\d+", line) for line in text.splitlines() if line.strip()]
+
+
+def confirms(second, first):
+    """A segunda leitura só vale completa, com os mesmos números e as mesmas linhas já entendidas."""
+    return (not second.problem and numbers(second.text) == numbers(first.text)
+            and all(attr in second.modifiers for attr in first.modifiers))
+
+
 def read_lines(text):
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     rows = parse_tooltip(text)
@@ -103,6 +119,19 @@ class OCREngine:
             os.environ["TESSDATA_PREFIX"] = str(data)
         return pytesseract.image_to_string(image, lang="eng", config=config, timeout=6).strip()
 
+    def _read_mods(self, image):
+        """Lê uma moldura. None se não for a de Modifiers."""
+        text = self.extract_text(prepare(image))
+        if not normalize(text).startswith("modifiers"):
+            return None
+        first = parse_item(text)
+        if first.problem and first.modifiers:
+            for filter in (Image.Resampling.LANCZOS, Image.Resampling.BICUBIC):
+                second = parse_item(self.extract_text(prepare_gray(image, filter)))
+                if confirms(second, first):
+                    return second
+        return first
+
     @staticmethod
     def _check_height(result, height):
         if not result.problem and len(result.modifiers) != round(height / 20) - 1:
@@ -120,9 +149,9 @@ class OCREngine:
         for left, top, right, bottom in sorted(items[0], key=lambda b: b[1] - b[3]):
             if bottom - top < 35:
                 break
-            text = self.extract_text(prepare(image.crop((left, top + 1, right, bottom))))
-            if normalize(text).startswith("modifiers"):
-                return self._check_height(parse_item(text), bottom - top)
+            result = self._read_mods(image.crop((left, top + 1, right, bottom)))
+            if result:
+                return self._check_height(result, bottom - top)
         return Reading((), problem="Este item não tem Modifiers legíveis.")
 
     def read_item(self, image):
@@ -132,12 +161,11 @@ class OCREngine:
             for top, bottom, following, end in zip(ys, ys[1:], ys[2:], ys[3:]):
                 if bottom - top < 35 or not 2 <= following - bottom <= 9 or end - following < 35:
                     continue
-                mods = image.crop((left, following + 1, right, end))
-                text = self.extract_text(prepare(mods))
-                if not text.lower().startswith("modifiers"):
+                mods = self._read_mods(image.crop((left, following + 1, right, end)))
+                if not mods:
                     continue
                 imp = image.crop((left, top + 1, right, bottom))
-                result = parse_item(self.extract_text(prepare(imp)) + "\n" + text)
+                result = parse_item(self.extract_text(prepare(imp)) + "\n" + mods.text)
                 return self._check_height(result, end - following)
         # F1 também pode selecionar somente o bloco Modifiers.
         best = None
