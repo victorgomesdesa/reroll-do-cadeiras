@@ -203,8 +203,8 @@ if errorlevel 1 (
     if errorlevel 1 (
         echo.
         echo ERRO FATAL: Nao foi possivel copiar o arquivo.
-        echo Copie manualmente de: {new_exe}
-        echo Para: {cur_exe}
+        echo Copie manualmente de: "{new_exe}"
+        echo Para: "{cur_exe}"
         pause
         exit /b 1
     )
