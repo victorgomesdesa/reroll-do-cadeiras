@@ -9,8 +9,8 @@ import json
 # ============================================
 # VERSÃO E ATUALIZAÇÃO
 # ============================================
-APP_VERSION = "1.2.5"
-GITHUB_REPO = "wiguiri/reroll-do-cadeiras"
+APP_VERSION = "1.2.6"
+GITHUB_REPO = "victorgomesdesa/reroll-do-cadeiras"
 
 # ============================================
 # ARQUIVOS DE CONFIGURAÇÃO
