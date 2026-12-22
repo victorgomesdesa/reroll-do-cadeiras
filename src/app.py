@@ -1191,29 +1191,36 @@ class GameAutomation:
     def _perform_update(self, updater, download_url):
         """Executa atualização."""
         progress_dialog = UpdateProgressDialog(self.root)
+        state = {"percent": 0, "success": None}
         
         def do_update():
+            # Só anota o andamento: mexer na janela a cada parte baixada atrasa o download.
             success = updater.download_and_install(
-                download_url,
-                progress_dialog.update_progress
-            )
-            if success:
-                self.root.after(100, lambda: self._finish_update(progress_dialog))
+                download_url, lambda percent: state.update(percent=percent))
+            state["success"] = bool(success)
+        
+        def follow():
+            progress_dialog.update_progress(state["percent"])
+            if state["success"] is None:
+                self.root.after(100, follow)
+            elif state["success"]:
+                self._finish_update(progress_dialog)
             else:
-                self.root.after(0, lambda: self._update_failed(progress_dialog))
+                self._update_failed(progress_dialog)
         
         threading.Thread(target=do_update, daemon=True).start()
+        follow()
     
     def _finish_update(self, progress_dialog):
         """Finaliza atualização."""
-        progress_dialog.destroy()
-        messagebox.showinfo("✓ Atualização", "Atualização baixada! Reiniciando...")
-        self.root.quit()
+        self.save_config()
+        progress_dialog.finish()
+        self.root.after(1500, self.root.quit)
     
     def _update_failed(self, progress_dialog):
         """Trata falha na atualização."""
         progress_dialog.destroy()
-        messagebox.showerror("Erro", "Falha ao instalar atualização")
+        messagebox.showerror("Atualização", "Não foi possível baixar a atualização. Tente de novo mais tarde.")
     
     def _on_closing(self):
         """Callback ao fechar."""

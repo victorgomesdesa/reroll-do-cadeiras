@@ -216,3 +216,71 @@ class App(unittest.TestCase):
         set_icon(window)
         window.iconbitmap.assert_called_once_with(get_icon_path())
         self.assertTrue(self.root._iconbitmap_method_called)
+
+    def update_dialog(self, **info):
+        from src.ui.dialogs import UpdateDialog
+        accepted = Mock()
+        notes = "## Novidades\n- Use **Ajustes** e a `pasta`.\n\nVeja a [1.2.8](https://exemplo.com/x).\n" + "- linha\n" * 60
+        dialog = UpdateDialog(self.root, {"version": "9.9.9", "release_notes": notes, "html_url": "https://exemplo.com",
+                                          "download_url": "https://exemplo.com/App.exe", **info}, accepted)
+        self.addCleanup(lambda: dialog.window.winfo_exists() and dialog.window.destroy())
+        self.root.update()
+        return dialog, accepted
+
+    def test_update_shows_full_notes_without_marks(self):
+        dialog, accepted = self.update_dialog()
+        texts = self.texts(dialog.window)
+        for text in ("Versão 9.9.9 disponível", "Novidades", "Use Ajustes e a pasta.", "Veja a 1.2.8.",
+                     "Atualizar agora", "Agora não"):
+            self.assertIn(text, texts)
+        self.assertEqual(60, texts.count("linha"))
+        accepted.assert_not_called()
+        dialog._accept()
+        accepted.assert_called_once_with("https://exemplo.com/App.exe")
+
+    def test_update_without_exe_opens_the_page(self):
+        dialog, accepted = self.update_dialog(download_url=None, release_notes=None)
+        self.assertIn("Abrir página", self.texts(dialog.window))
+        with patch("src.ui.dialogs.webbrowser") as browser:
+            dialog._accept()
+        browser.open.assert_called_once_with("https://exemplo.com")
+        accepted.assert_not_called()
+
+    def test_update_progress_and_restart(self):
+        from src.ui.dialogs import UpdateProgressDialog
+        dialog = UpdateProgressDialog(self.root)
+        self.addCleanup(dialog.destroy)
+        dialog.update_progress(40)
+        self.assertIn("Baixando: 40%", self.texts(dialog.window))
+        self.config.save_config.reset_mock()
+        with patch.object(self.root, "after") as after:
+            self.app._finish_update(dialog)
+        self.config.save_config.assert_called_once()
+        self.assertIn(self.root.quit, after.call_args.args)
+        dialog.destroy()
+        dialog.update_progress(50)  # fechado: não falha
+
+    def test_download_never_touches_the_window(self):
+        import threading
+        import time
+        main, touched = threading.current_thread(), []
+        for success, end in ((True, "_finish_update"), (False, "_update_failed")):
+            updater = Mock()
+
+            def download(url, progress):
+                for percent in range(101):
+                    progress(percent)
+                return success
+            updater.download_and_install.side_effect = download
+            with self.subTest(success=success), patch.object(self.app, end) as finished, \
+                    patch("src.app.UpdateProgressDialog") as dialog:
+                dialog.return_value.update_progress.side_effect = (
+                    lambda percent: touched.append(threading.current_thread()))
+                self.app._perform_update(updater, "https://exemplo.com/App.exe")
+                limit = time.monotonic() + 5
+                while not finished.called and time.monotonic() < limit:
+                    self.root.update()
+                    time.sleep(0.01)
+                finished.assert_called_once_with(dialog.return_value)
+                self.assertLess(dialog.return_value.update_progress.call_count, 20)
+        self.assertEqual({main}, set(touched))
