@@ -13,13 +13,14 @@ import os
 import sys
 
 from src.config import (
-    APP_VERSION, COLORS, DEFAULT_HOTKEYS, DEFAULT_SETTINGS,
-    UI_CONFIG, get_icon_path
+    APP_VERSION, AUTO, COLORS, DEFAULT_HOTKEYS, DEFAULT_SETTINGS, MANUAL,
+    UI_CONFIG, capture_source, get_icon_path
 )
+from src.catalog import DUNGEON_NAMES, ITEM_NAMES, new_names, unknown_names
 from src.presets import PresetManager, ConfigManager
-from src.ocr_engine import OCREngine, OCRReader
+from src.ocr_engine import AutoReader, OCREngine, OCRReader
 from src.readers import JsonReader
-from src.attributes import Criteria
+from src.attributes import Criteria, name_key
 from src.automation import AutomationEngine
 from src.updater import AutoUpdater
 from src.window import find_game
@@ -60,6 +61,9 @@ class GameAutomation:
         
         self.regions = {}
         self.json_path = ""
+        self.names = {"item": list(ITEM_NAMES), "dungeon": list(DUNGEON_NAMES)}
+        self.learned = {"item": [], "dungeon": []}
+        self.confirmed_names = set()
         
         # Skill spam
         self.skill_spam_running = False
@@ -201,7 +205,7 @@ class GameAutomation:
         region_container.grid_columnconfigure(0, weight=1)
         
         ctk.CTkLabel(
-            region_container, text="📍 Região de Captura",
+            region_container, text="📍 Leitura",
             font=(UI_CONFIG['font_family'], 14, "bold")
         ).grid(row=0, column=0, sticky="w", pady=(0, 10))
         
@@ -209,7 +213,7 @@ class GameAutomation:
         buttons_row.grid(row=1, column=0, sticky="ew")
         
         self.btn_region = ctk.CTkButton(
-            buttons_row, text=f"🎯 Selecionar Região ({self.hotkeys['region']})",
+            buttons_row, text=f"🎯 Marcar Área Manual ({self.hotkeys['region']})",
             command=self.select_region_visual, height=35
         )
         self.btn_region.pack(side="left", padx=(0, 10))
@@ -221,7 +225,7 @@ class GameAutomation:
         )
         self.btn_test.pack(side="left")
         self.source = ctk.CTkOptionMenu(
-            buttons_row, values=["OCR", "JSON"], command=self._change_source, width=105
+            buttons_row, values=[AUTO, MANUAL, "JSON"], command=self._change_source, width=130
         )
         self.source.pack(side="left", padx=12)
         
@@ -515,7 +519,7 @@ class GameAutomation:
                 left, top, right, bottom = left + left0, top + top0, right + left0, bottom + top0
                 self.region = (left, top, right, bottom)
                 self.regions["dungeon" if self._mode()[0] == "dungeon" else "item"] = self.region
-                self.source.set("OCR")
+                self.source.set(MANUAL)
                 overlay.destroy()
                 self.root.deiconify()
                 
@@ -556,7 +560,7 @@ class GameAutomation:
             if path:
                 self.json_path = path
             else:
-                self.source.set("OCR")
+                self.source.set(AUTO)
         self._show_region()
 
     def _show_region(self):
@@ -564,20 +568,25 @@ class GameAutomation:
         self.region = self.regions.get("dungeon" if mode == "dungeon" else "item")
         if self.source.get() == "JSON":
             label = f"JSON • {self.json_path}"
+        elif self.source.get() == AUTO:
+            label = ("Automático • abra o Dungeon Master com os seis mods visíveis" if mode == "dungeon"
+                     else "Automático • deixe o mouse sobre o item, em qualquer monitor")
         elif self.region:
             x, y, right, bottom = self.region
             label = f"Região de {'dungeon' if mode == 'dungeon' else 'item'} • {right-x}×{bottom-y} px"
         else:
-            label = "Selecione a região com " + self.hotkeys["region"]
+            label = "Marque a área com " + self.hotkeys["region"]
         self.region_label.configure(text=label)
 
     def _reader(self, mode):
         dungeon = mode == "dungeon"
         if self.source.get() == "JSON":
             return JsonReader(self.json_path, dungeon)
+        if self.source.get() == AUTO:
+            return AutoReader(dungeon)
         region = self.regions.get("dungeon" if dungeon else "item")
         if not region:
-            raise ValueError("Selecione a região desta aba primeiro.")
+            raise ValueError("Marque a área desta aba primeiro ou use Automático.")
         return OCRReader(region, dungeon)
 
     def test_capture_detailed(self):
@@ -617,6 +626,28 @@ class GameAutomation:
         except Exception as exc:
             messagebox.showerror("Erro de leitura", str(exc))
 
+    def learn(self, mode, modifiers):
+        """Acrescenta à lista os nomes novos de uma leitura válida."""
+        kind = "dungeon" if mode == "dungeon" else "item"
+        found = new_names([a.key for a in modifiers], self.names[kind])
+        self.names[kind].extend(found)
+        self.learned[kind].extend(found)
+
+    def _names_confirmed(self, mode, tab):
+        """Evita gastar recursos por um nome digitado errado."""
+        rows = tab.get_entries_data()
+        if mode == "t7":
+            rows = rows["specific_attributes"] if rows["mode"] == "SPECIFIC" else []
+        unknown = unknown_names(rows, self.names["dungeon" if mode == "dungeon" else "item"], self.confirmed_names)
+        if not unknown:
+            return True
+        lines = [f"{name} não está na lista." + (f" Você quis dizer {near}?" if near else "")
+                 for name, near in unknown]
+        if messagebox.askyesno("Confira os nomes", "\n".join(lines) + "\n\nUsar assim mesmo?"):
+            self.confirmed_names.update(name_key(name) for name, _ in unknown)
+            self.update_status(f"Nomes confirmados. Volte ao jogo e aperte {self.hotkeys['start']}.", "warning")
+        return False
+
     def start_automation(self):
         if self.is_running:
             return
@@ -635,6 +666,8 @@ class GameAutomation:
                 raise ValueError("Verifique os intervalos e o limite de tentativas.")
         except ValueError as exc:
             messagebox.showwarning("Verifique a configuração", str(exc))
+            return
+        if not self._names_confirmed(mode, tab):
             return
         if not self.automation.start(mode, reader, criteria, delay, click_delay, limit):
             self.update_status("Aguarde o fim da leitura anterior antes de iniciar novamente.", "warning")
@@ -956,7 +989,9 @@ class GameAutomation:
             
             config = {
                 'regions': self.regions,
-                'source': self.source.get(),
+                'source': "JSON" if self.source.get() == "JSON" else "OCR",
+                'capture_mode': "manual" if self.source.get() == MANUAL else "auto",
+                'learned_names': self.learned,
                 'json_path': self.json_path,
                 'attributes': self.tab_values.get_entries_data(),
                 'search_attributes': self.tab_search.get_entries_data(),
@@ -989,8 +1024,10 @@ class GameAutomation:
 
             self.regions = config.get("regions", {"item": config.get("region")})
             self.json_path = config.get("json_path", "")
-            if config.get("source") == "JSON" and self.json_path:
-                self.source.set("JSON")
+            self.source.set(capture_source(config))
+            for kind, names in config.get("learned_names", {}).items():
+                self.learned[kind].extend(names)
+                self.names[kind].extend(names)
             # Delays
             if config.get('delay'):
                 self.delay_var.set(config['delay'])
@@ -1105,7 +1142,7 @@ class GameAutomation:
     
     def _update_hotkey_labels(self):
         """Atualiza labels com atalhos."""
-        self.btn_region.configure(text=f"🎯 Selecionar Região ({self.hotkeys['region']})")
+        self.btn_region.configure(text=f"🎯 Marcar Área Manual ({self.hotkeys['region']})")
         self.btn_test.configure(text=f"🔍 Testar Captura ({self.hotkeys['test']})")
         self.start_button.configure(text=f"▶ INICIAR ({self.hotkeys['start']})")
         self.stop_button.configure(text=f"⬛ PARAR ({self.hotkeys['stop']})")

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Não iniciar antes da verificação do PR que contém este plano.**
+> **Tasks 1 a 5 implementadas neste PR. A Task 6 (teste no jogo) está pendente. Nada entra na main antes da verificação.**
 
 **Goal:** achar a caixa do item ou da dungeon sozinho, só decidir após o roll mudar, aceitar tier mínimo e escolher atributos em lista.
 

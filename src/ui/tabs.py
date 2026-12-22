@@ -97,12 +97,12 @@ class ValuesTab(BaseTab):
         # Instruções
         ctk.CTkLabel(
             self.parent,
-            text="💡 Use 15 ou 15% e, se quiser, um tier exato. Todos os requisitos devem ser atendidos.",
+            text="💡 Use 15 ou 15% e, se quiser, um tier. A opção 'ou melhor' aceita tiers acima. Todos os requisitos devem ser atendidos.",
             text_color="#6b7280", wraplength=600,
             font=(UI_CONFIG['font_family'], 10)
         ).pack(pady=(0, 15), padx=15)
     
-    def add_row(self, name_val="", value_val="", tier_val=""):
+    def add_row(self, name_val="", value_val="", tier_val="", tier_mode="min"):
         """Adiciona uma linha de atributo."""
         entry = AttributeRow(
             self.inner_frame,
@@ -110,6 +110,8 @@ class ValuesTab(BaseTab):
             name_val=name_val,
             value_val=value_val,
             tier_val=tier_val,
+            tier_mode=tier_mode,
+            names=self.app.names["item"],
             show_value=True,
             show_required=False
         )
@@ -123,7 +125,8 @@ class ValuesTab(BaseTab):
         self.clear_entries()
         
         for attr in data:
-            self.add_row(attr.get('name', ''), attr.get('value', ''), attr.get('tier', ''))
+            self.add_row(attr.get('name', ''), attr.get('value', ''), attr.get('tier', ''),
+                         attr.get('tier_mode', 'exact' if attr.get('tier') else 'min'))
         
         if not self.entries:
             self.add_row()
@@ -214,7 +217,7 @@ class SearchTab(BaseTab):
         )
         self.instructions_label.pack(pady=(0, 10), padx=15)
     
-    def add_row(self, name_val="", required_val=False, value_val="", tier_val=""):
+    def add_row(self, name_val="", required_val=False, value_val="", tier_val="", tier_mode="min"):
         """Adiciona uma linha de atributo."""
         entry = AttributeRow(
             self.inner_frame,
@@ -223,6 +226,8 @@ class SearchTab(BaseTab):
             show_value=self.preset_type == "search",
             value_val=value_val,
             tier_val=tier_val if self.preset_type == "search" else None,
+            tier_mode=tier_mode,
+            names=self.app.names["item" if self.preset_type == "search" else "dungeon"],
             show_required=True
         )
         if required_val:
@@ -240,7 +245,8 @@ class SearchTab(BaseTab):
             if isinstance(attr, str):
                 attr = {"name": attr}
             self.add_row(attr.get('name', ''), attr.get('required', False),
-                         attr.get('value', ''), attr.get('tier', ''))
+                         attr.get('value', ''), attr.get('tier', ''),
+                         attr.get('tier_mode', 'exact' if attr.get('tier') else 'min'))
         
         if not self.entries:
             self.add_row()
@@ -263,11 +269,11 @@ class DungeonTab(SearchTab):
     """Reroll conjunto dos seis mods já adicionados no NPC."""
     preset_type = "dungeon"
     title = "🏰 Mods desejados • Dungeons"
-    help_text = "Selecione a coluna central com os 6 mods e Reroll Mods. Digite os nomes sem tier ou valor."
+    help_text = "Abra o Dungeon Master com os 6 mods visíveis. Escolha os nomes, sem tier ou valor."
 
     def update_instructions(self, hotkeys):
         self.instructions_label.configure(
-            text=f"{hotkeys['region']} • {self.help_text}  {hotkeys['test']} testa sem clicar."
+            text=f"{self.help_text}  {hotkeys['test']} testa sem clicar."
         )
 
 
@@ -423,7 +429,7 @@ class T7Tab(BaseTab):
         # Instruções
         self.instructions_label = ctk.CTkLabel(
             self.parent,
-            text="💡 1. Configure a região (F1) | 2. Escolha o modo | 3. F5 para iniciar",
+            text="💡 1. Escolha o modo | 2. Deixe o mouse sobre o item | 3. F5 para iniciar",
             text_color="#6b7280", wraplength=600,
             font=(UI_CONFIG['font_family'], 10)
         )
@@ -469,7 +475,7 @@ class T7Tab(BaseTab):
     def update_instructions(self, hotkeys):
         """Atualiza o texto de instruções com os atalhos."""
         self.instructions_label.configure(
-            text=f"💡 1. Configure a região ({hotkeys['region']}) | 2. Escolha o modo | 3. {hotkeys['start']} para iniciar"
+            text=f"💡 1. Escolha o modo | 2. Deixe o mouse sobre o item | 3. {hotkeys['start']} para iniciar"
         )
 
 

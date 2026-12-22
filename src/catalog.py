@@ -1,7 +1,7 @@
 """Nomes conhecidos de atributos, para a lista da interface e a conferência antes de iniciar."""
 from difflib import get_close_matches
 
-from src.attributes import normalize
+from src.attributes import name_key, normalize
 
 ITEM_NAMES = (
     "Added Physical Damage", "All Attributes", "All Spells", "Armor", "Attack Speed",
@@ -34,3 +34,21 @@ def suggest(name, names):
     known = {normalize(n): n for n in names}
     match = get_close_matches(normalize(name), known, n=1)
     return known[match[0]] if match else None
+
+
+def unknown_names(rows, names, confirmed):
+    """Nomes fora da lista e ainda não confirmados, com a sugestão mais próxima."""
+    known = {name_key(n) for n in names}
+    typed = [row["name"] if isinstance(row, dict) else row for row in rows]
+    return [(name, suggest(name, names)) for name in typed
+            if name_key(name) not in known and name_key(name) not in confirmed]
+
+
+def new_names(read, names):
+    """Nomes lidos no jogo que faltam na lista. Quase iguais aos conhecidos são erro de leitura."""
+    found = []
+    for name in read:
+        known = [normalize(n) for n in (*names, *found)]
+        if normalize(name) not in UNIQUE_MODS and not get_close_matches(normalize(name), known, n=1, cutoff=0.83):
+            found.append(name.title())
+    return found

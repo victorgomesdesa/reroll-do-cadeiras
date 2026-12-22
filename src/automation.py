@@ -125,6 +125,7 @@ class AutomationEngine:
             found, message = criteria.check(reading.modifiers)
             if self.cancelled.is_set():
                 break
+            self.app.root.after(0, self.app.learn, mode, reading.modifiers)
             self.app.root.after(0, self._progress, reading, attempts, limit, found, message)
             if found:
                 return True, f"Alvo encontrado após {attempts} reroll(s).\n{message}"

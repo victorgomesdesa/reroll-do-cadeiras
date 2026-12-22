@@ -1,6 +1,6 @@
 # Reroll sem marcar área e sem perder item bom
 
-Data: 22/12/2026. Situação: desenho aprovado em conversa; aguardando verificação no PR. Nada implementado.
+Data: 22/12/2026. Situação: desenho aprovado e código escrito neste PR; falta o teste no jogo e a verificação dos revisores.
 
 ## Para que serve
 

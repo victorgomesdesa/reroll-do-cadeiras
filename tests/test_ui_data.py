@@ -1,0 +1,77 @@
+"""Dados das telas: presets antigos, nomes desconhecidos e fonte de leitura."""
+import tkinter as tk
+import unittest
+from unittest.mock import Mock
+
+from src.catalog import DUNGEON_NAMES, ITEM_NAMES, new_names, unknown_names
+from src.config import AUTO, MANUAL, capture_source
+
+
+class Names(unittest.TestCase):
+    def test_unknown_names(self):
+        rows = [{"name": "Helth"}, {"name": "health %"}, {"name": "Mana"}]
+        self.assertEqual([("Helth", "Health")], unknown_names(rows, ITEM_NAMES, set()))
+        self.assertEqual([], unknown_names(rows, ITEM_NAMES, {"helth"}))
+
+    def test_t7_names_checked(self):
+        self.assertEqual([("helth", "Health")], unknown_names(["helth", "mana"], ITEM_NAMES, set()))
+
+    def test_learning(self):
+        self.assertEqual(["Lava Walk"], new_names(["lava walk", "health", "healtn", "bloody pact"], ITEM_NAMES))
+
+
+class Source(unittest.TestCase):
+    def test_missing_capture_mode_is_auto(self):
+        self.assertEqual(AUTO, capture_source({"source": "OCR", "regions": {"item": [1, 2, 3, 4]}}))
+        self.assertEqual(MANUAL, capture_source({"source": "OCR", "capture_mode": "manual"}))
+        self.assertEqual("JSON", capture_source({"source": "JSON", "json_path": "a.json"}))
+        self.assertEqual(AUTO, capture_source({"source": "JSON"}))
+
+
+class Rows(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import customtkinter as ctk
+        try:
+            cls.root = ctk.CTk()
+        except tk.TclError as exc:
+            raise unittest.SkipTest(str(exc))
+        cls.root.withdraw()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.root.destroy()
+
+    def tab(self, kind):
+        app = Mock()
+        app.names = {"item": list(ITEM_NAMES), "dungeon": list(DUNGEON_NAMES)}
+        return kind(self.root, app)
+
+    def test_legacy_row_round_trip(self):
+        from src.ui.tabs import SearchTab, ValuesTab
+        old = [{"name": "Health", "value": "800", "tier": "6"}]
+        for kind, data in ((ValuesTab, old), (SearchTab, {"attributes": old})):
+            with self.subTest(tab=kind.__name__):
+                tab = self.tab(kind)
+                tab.load_data(data)
+                saved = tab.get_entries_data()
+                self.assertEqual("exact", saved[0]["tier_mode"])
+                tab.load_data(saved if kind is ValuesTab else {"attributes": saved})
+                self.assertEqual(saved, tab.get_entries_data())
+
+    def test_new_row_default(self):
+        from src.ui.tabs import ValuesTab
+        row = self.tab(ValuesTab).entries[0]
+        row.set_name("Health")
+        self.assertNotIn("tier_mode", row.to_dict())
+        row.tier_entry.insert(0, "6")
+        self.assertEqual("min", row.to_dict()["tier_mode"])
+
+    def test_suggestions_while_typing(self):
+        from src.ui.tabs import DungeonTab
+        row = self.tab(DungeonTab).entries[0]
+        row.set_name("realm")
+        self.assertEqual(["Abyss Realm", "Golden Realm", "Iced Realm", "Tar Realm", "Thunder Realm"],
+                         row.show_suggestions())
+        row.choose("Tar Realm")
+        self.assertEqual({"name": "Tar Realm", "required": False}, row.to_dict())
