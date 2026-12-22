@@ -16,7 +16,7 @@ from src.config import COLORS, UI_CONFIG
 class AttributeRow:
     """Linha de entrada para atributo com valor."""
     
-    def __init__(self, parent, on_delete, name_val="", value_val="", show_value=True, show_required=False):
+    def __init__(self, parent, on_delete, name_val="", value_val="", show_value=True, show_required=False, tier_val=None):
         """
         Cria uma linha de atributo.
         
@@ -41,12 +41,20 @@ class AttributeRow:
         # Campo de valor (opcional)
         self.value_entry = None
         if show_value:
-            ctk.CTkLabel(self.frame, text="Valor:", font=(UI_CONFIG['font_family'], 11)).pack(side="left", padx=5)
+            ctk.CTkLabel(self.frame, text="Mínimo", font=(UI_CONFIG['font_family'], 11)).pack(side="left", padx=5)
             self.value_entry = ctk.CTkEntry(self.frame, width=100, height=35, placeholder_text="Ex: 15")
             self.value_entry.pack(side="left", padx=5)
-            if value_val:
+            if value_val != "":
                 self.value_entry.insert(0, value_val)
         
+        self.tier_entry = None
+        if tier_val is not None:
+            ctk.CTkLabel(self.frame, text="Tier exato").pack(side="left", padx=5)
+            self.tier_entry = ctk.CTkEntry(self.frame, width=85, height=35, placeholder_text="Qualquer")
+            self.tier_entry.pack(side="left", padx=5)
+            if tier_val != "":
+                self.tier_entry.insert(0, str(tier_val))
+
         # Checkbox de obrigatório (opcional)
         self.required_var = None
         if show_required:
@@ -91,6 +99,8 @@ class AttributeRow:
     def to_dict(self):
         """Converte para dicionário."""
         data = {'name': self.get_name()}
+        if self.tier_entry and self.tier_entry.get().strip():
+            data["tier"] = self.tier_entry.get().strip()
         if self.value_entry:
             data['value'] = self.get_value()
         if self.required_var:

@@ -32,7 +32,7 @@ class PresetManager:
         except Exception as e:
             print(f"Erro ao carregar presets: {e}")
         
-        return {'values': {}, 'search': {}, 'keys': {}}
+        return {'values': {}, 'search': {}, 'dungeon': {}}
     
     def save_all_presets(self, presets):
         """
@@ -52,7 +52,7 @@ class PresetManager:
         Retorna lista de nomes de presets para um tipo de aba.
         
         Args:
-            tab_type: Tipo da aba ('values', 'search', 'keys').
+            tab_type: Tipo da aba ('values', 'search', 'dungeon').
             
         Returns:
             list: Lista de nomes de presets.
@@ -118,7 +118,7 @@ class PresetManager:
         presets = self.load_all_presets()
         modified = False
         
-        for tab_type in ['values', 'search', 't7', 'keys']:
+        for tab_type in ['values', 'search', 't7', 'dungeon']:
             if 'Preset 1' not in presets.get(tab_type, {}):
                 if tab_type not in presets:
                     presets[tab_type] = {}
