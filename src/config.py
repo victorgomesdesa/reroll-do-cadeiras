@@ -9,14 +9,25 @@ import json
 # ============================================
 # VERSÃO E ATUALIZAÇÃO
 # ============================================
-APP_VERSION = "1.2.9"
+APP_VERSION = "1.3.0"
 GITHUB_REPO = "victorgomesdesa/reroll-do-cadeiras"
 
 # ============================================
 # ARQUIVOS DE CONFIGURAÇÃO
 # ============================================
-CONFIG_FILE = 'game_automation_config.json'
-PRESETS_FILE = 'game_automation_presets.json'
+CONFIG_NAME = 'game_automation_config.json'
+PRESETS_NAME = 'game_automation_presets.json'
+
+
+def data_path(name):
+    """No .exe, os arquivos ficam ao lado dele, seja qual for o atalho usado para abrir."""
+    if getattr(sys, 'frozen', False):
+        return os.path.join(os.path.dirname(os.path.abspath(sys.executable)), name)
+    return name
+
+
+CONFIG_FILE = data_path(CONFIG_NAME)
+PRESETS_FILE = data_path(PRESETS_NAME)
 
 # ============================================
 # FONTE DE LEITURA

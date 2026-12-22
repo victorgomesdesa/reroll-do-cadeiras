@@ -2,6 +2,7 @@
 Aplicação principal - Reroll do Cadeiras.
 Classe principal que integra todos os módulos.
 """
+import os
 import tkinter as tk
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
@@ -14,6 +15,7 @@ import win32con
 import win32gui
 import winsound
 
+from src import folder
 from src.config import (
     APP_VERSION, AUTO, DEFAULT_HOTKEYS, DEFAULT_SETTINGS, MANUAL,
     THEME, UI_CONFIG, capture_source
@@ -31,7 +33,9 @@ from src.ui.components import (
     LogWindow, button, entry, font, icon_font, label, option_menu, set_icon, with_key
 )
 from src.ui.panel import MAX_ROWS, Panel
-from src.ui.dialogs import HotkeySettingsDialog, NewPresetDialog, UpdateDialog, UpdateProgressDialog
+from src.ui.dialogs import (
+    FolderDialog, HotkeySettingsDialog, NewPresetDialog, UpdateDialog, UpdateProgressDialog
+)
 
 
 # Configurar CustomTkinter
@@ -73,6 +77,7 @@ class GameAutomation:
         self.is_running = False
         self.region = None
         self.hotkeys = DEFAULT_HOTKEYS.copy()
+        self.folder_chosen = False
         
         self.regions = {}
         self.json_path = ""
@@ -230,6 +235,10 @@ class GameAutomation:
         
         row = section("Log detalhado", "Mostra tudo o que foi lido. Abra antes de iniciar os rolls.")
         button(row, "Abrir log", self.log_window.open).pack(side="left")
+        
+        row = section("Pasta do app", folder.app_dir() if folder.is_app() else os.getcwd())
+        button(row, "Abrir pasta", self._open_folder).pack(side="left")
+        button(row, "Mudar pasta", self._change_folder).pack(side="left", padx=8)
         
         row = section("Aparência")
         theme_switch = ctk.CTkSwitch(row, text="Tema escuro", command=self._toggle_theme, font=font(),
@@ -986,7 +995,8 @@ class GameAutomation:
                 'min_attributes_count': self.tab_search.get_min_count(),
                 'dungeon_min_mode': self.tab_dungeon.get_mode(),
                 'dungeon_min_count': self.tab_dungeon.get_min_count(),
-                'hotkeys': self.hotkeys
+                'hotkeys': self.hotkeys,
+                'folder_chosen': self.folder_chosen
             }
             
             self.config_manager.save_config(config)
@@ -1002,6 +1012,7 @@ class GameAutomation:
                 self._update_preset_combos()
                 return
 
+            self.folder_chosen = config.get("folder_chosen", False)
             self.regions = config.get("regions", {"item": config.get("region")})
             self.json_path = config.get("json_path", "")
             self.source.set(capture_source(config))
@@ -1084,6 +1095,26 @@ class GameAutomation:
         """Alterna tema."""
         current = ctk.get_appearance_mode()
         ctk.set_appearance_mode("light" if current == "Dark" else "dark")
+    
+    def _open_folder(self):
+        """Mostra a pasta do app no Windows."""
+        os.startfile(folder.app_dir() if folder.is_app() else os.getcwd())
+    
+    def _change_folder(self):
+        """Leva o app para outra pasta e fecha este, que já foi aberto lá."""
+        if self.is_running or self.skill_spam_running:
+            messagebox.showwarning("Aviso", "Pare o app antes de mudar a pasta.")
+            return
+        if not folder.is_app():
+            messagebox.showinfo("Pasta do app", "Disponível só no programa instalado (.exe).")
+            return
+        window = ctk.CTkToplevel(self.root)
+        window.transient(self.root)
+        window.grab_set()
+        dialog = FolderDialog(window, first_time=False, before_move=self.save_config)
+        self.root.wait_window(window)
+        if dialog.result == "moved":
+            self.root.destroy()
     
     def _open_hotkeys_settings(self):
         """Abre configurações de atalhos."""
