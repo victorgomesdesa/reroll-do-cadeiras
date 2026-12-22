@@ -9,7 +9,7 @@ import json
 # ============================================
 # VERSÃO E ATUALIZAÇÃO
 # ============================================
-APP_VERSION = "1.2.6"
+APP_VERSION = "1.2.7"
 GITHUB_REPO = "victorgomesdesa/reroll-do-cadeiras"
 
 # ============================================
@@ -17,6 +17,20 @@ GITHUB_REPO = "victorgomesdesa/reroll-do-cadeiras"
 # ============================================
 CONFIG_FILE = 'game_automation_config.json'
 PRESETS_FILE = 'game_automation_presets.json'
+
+# ============================================
+# FONTE DE LEITURA
+# ============================================
+AUTO = "Automático"
+MANUAL = "Área manual"
+
+
+def capture_source(config):
+    """Configurações sem capture_mode vêm de versões que exigiam F1 e passam ao automático."""
+    if config.get("source") == "JSON" and config.get("json_path"):
+        return "JSON"
+    return MANUAL if config.get("capture_mode") == "manual" else AUTO
+
 
 # ============================================
 # CAMINHOS DO SISTEMA

@@ -16,33 +16,36 @@ Se o ambiente já estiver preparado, basta a última linha. Para OCR, use Tesser
 
 ## Primeiro teste sem gastar recursos
 
-1. Escolha a aba e a fonte **OCR**. No jogo, exiba a tooltip ou a tela do NPC.
-2. Pressione **F1** e arraste para selecionar a região. Itens e dungeons têm regiões independentes. Use a escala das capturas de referência e evite incluir outra tooltip.
-3. Volte ao jogo e pressione **F3**. Confira a leitura e o resultado das regras. O teste não clica. Se faltar uma linha, refaça o recorte antes de usar F5.
+1. Escolha a aba e deixe a leitura em **Automático**. No jogo, deixe o mouse sobre o item ou abra o Dungeon Master.
+2. O programa procura a caixa na janela do VisionOT, em qualquer monitor. Deixe a janela visível e só um item aberto. Se a caixa não for encontrada, pressione **F1** e arraste para marcar a área; a leitura passa para **Área manual**. Itens e dungeons têm áreas independentes.
+3. Volte ao jogo e pressione **F3**. Confira a leitura e o resultado das regras. O teste não clica. Se faltar uma linha, não use F5.
 4. Configure o intervalo e o limite de rerolls. Com o VisionOT em primeiro plano, use **F5** para iniciar e **F6** para parar. Os atalhos são remapeáveis. As regras são fixadas no início de cada execução.
 
-O programa avalia o estado inicial e o resultado do último clique permitido. Falhas de leitura detectadas interrompem o ciclo. O OCR pode confundir um nome, número ou tier mesmo em uma leitura aparentemente completa.
+O programa avalia o estado inicial e o resultado do último clique permitido. Depois de cada clique, espera o roll mudar e exige duas leituras iguais antes de decidir. Se nada mudar em 3 segundos, para sem clicar de novo. O intervalo configurado é a espera antes da primeira leitura. Falhas de leitura detectadas interrompem o ciclo. O OCR pode confundir um nome, número ou tier mesmo em uma leitura aparentemente completa.
 
 ### Itens
 
-Selecione os quadros inteiros de **Implicits** e **Modifiers**, incluindo as bordas. Também é possível selecionar só o texto de Modifiers. Na leitura completa, Implicits aparecem no teste e ficam fora dos critérios. Qualidade, nível, requisitos e o aprimoramento no título também ficam fora da busca. Para rerrolar, mantenha o cursor sobre o item. A ação é Shift + clique esquerdo.
+No modo Automático, só o quadro **Modifiers** é lido. Na área manual, selecione os quadros inteiros de **Implicits** e **Modifiers**, incluindo as bordas, ou só o texto de Modifiers. Implicits ficam fora dos critérios. Qualidade, nível, requisitos e o aprimoramento no título também ficam fora da busca. Para rerrolar, primeiro selecione no jogo o material de roll, porque o programa não o escolhe. Depois mantenha o cursor sobre o item. A ação é Shift + clique esquerdo. Itens únicos, como os que têm Bloody Pact, não podem ser rolados e param antes do primeiro clique.
+
+O campo de nome sugere atributos enquanto você digita. Um nome fora da lista pede confirmação antes de iniciar. Nomes novos lidos no jogo entram na lista.
 
 - **Valores Específicos** exige o mínimo de cada linha. Para Health de pelo menos 800 em T4, digite `Health`, `800` e `4`. Para percentuais, use o nome da tela e o sufixo % no valor, como `Health Regen` e `32%`. O nome `Health Percent` continua aceitando o mínimo `32` de presets antigos.
-- **Busca de Atributos** permite deixar o mínimo ou tier vazios. Para combinar T4 Health e T6 Health Percent, adicione duas linhas e use Todos. Tier é exato. Uma linha lida só pode atender a um requisito por vez.
+- **Busca de Atributos** permite deixar o mínimo ou tier vazios. Para combinar T4 Health e T6 Health Percent, adicione duas linhas e use Todos. Uma linha lida só pode atender a um requisito por vez.
+- **Tier** pode ser "ou melhor" (T6 aceita T6, T7 e acima) ou "exato". Linhas novas começam em "ou melhor"; presets antigos abrem como "exato".
 - **Buscar T7** aceita qualquer T7 ou um dos nomes exatos separados por vírgulas. Uma leitura sem nenhum tier interrompe buscas que exigem tiers.
 
 ### Dungeons
 
-No Dungeon Master, escolha a dungeon e adicione os seis mods. Selecione com F1 a coluna central inteira, desde MODIFIERS até abaixo de **Reroll Mods**, incluindo as bordas laterais dos slots. Cadastre os nomes como aparecem na tela, sem T3, valor ou Stat Multiplier. Maiúsculas e espaços repetidos são ignorados.
+No Dungeon Master, escolha a dungeon e adicione os seis mods. Na área manual, selecione com F1 a coluna central inteira, desde MODIFIERS até abaixo de **Reroll Mods**, incluindo as bordas laterais dos slots. Cadastre os nomes como aparecem na tela, sem T3, valor ou Stat Multiplier. Maiúsculas e espaços repetidos são ignorados.
 
 Para aceitar Boss Life e pelo menos um entre Dodge Chance e Spell Avoid, adicione os três nomes, marque Boss Life como obrigatório e escolha Mínimo 2. Em Todos, cada nome precisa aparecer. A lista de candidatos pode ter mais de seis nomes no modo Mínimo.
 
-Cada clique em Reroll Mods troca os seis juntos e pode consumir recursos. O leitor valida a legenda, a posição e seis linhas completas. Golden Realm, Abyss Realm, Iced Realm, Tar Realm, Thunder Realm e Boss Clone podem aparecer apenas pelo nome. O Stat Multiplier não conta como mod nem como valor do mod especial. Os demais mods exigem tier e valor. Se os seis resultados permanecerem idênticos, o ciclo para. Não há clique em Max Mods ou Enter Dungeon. O fluxo antigo de chave, Orb e mochila foi retirado da aplicação modular. Os presets antigos de chaves ficam separados dos novos presets de dungeon.
+Cada clique em Reroll Mods troca os seis juntos e pode consumir recursos. O leitor valida a legenda, a posição e seis linhas completas. Golden Realm, Abyss Realm, Iced Realm, Tar Realm, Thunder Realm e Boss Clone podem aparecer apenas pelo nome. O Stat Multiplier não conta como mod nem como valor do mod especial. Os demais mods exigem tier e valor. Se os seis resultados permanecerem idênticos por 3 segundos, o ciclo para. Não há clique em Max Mods ou Enter Dungeon. O fluxo antigo de chave, Orb e mochila foi retirado da aplicação modular. Os presets antigos de chaves ficam separados dos novos presets de dungeon.
 
 ## Arquitetura e investigação da leitura direta
 
 - `main.py` mostra o splash e inicia `GameAutomation` em `src/app.py`. A interface e os presets ficam em `src/ui/` e `src/presets.py`. Atalhos, regiões e configurações são locais. A consulta de versões usa `src/updater.py`. Skill Spam continua independente dos rerolls. `game_automation.py` é a versão legada, sem as mudanças desta season.
-- `src/readers.py` define o contrato `Reader.read() -> Reading`. `src/ocr_engine.py` implementa a captura e o OCR. `src/attributes.py` mantém valor decimal, sinal, percentual, nome e tier por ocorrência e avalia combinações. `src/automation.py` recebe a fonte e os critérios e decide quando parar.
+- `src/readers.py` define o contrato `Reader.read() -> Reading`. `src/window.py` localiza e fotografa a janela do jogo. `src/ocr_engine.py` encontra as caixas e faz o OCR. `src/catalog.py` guarda os nomes conhecidos. `src/attributes.py` mantém valor decimal, sinal, percentual, nome e tier por ocorrência e avalia combinações. `src/automation.py` recebe a fonte e os critérios e decide quando parar.
 - O cliente observado foi **VisionOT - Chernobyl**, com versão de arquivo Windows **1.0.0.0**. Isso não confirma o número da season nem a versão do conteúdo. A consulta ao [site oficial](https://visionot.online/) e à [página de download](https://visionot.online/download) não identificou uma API pública para obter o estado corrente dos mods. As páginas acessíveis durante a análise não permitiram confirmar autorização para automação.
 - Existem módulos locais `item_tooltip` e `dungeons`. Os arquivos Lua examinados não eram texto UTF-8 legível. Não foram decodificados, executados ou modificados. Nos três logs de console recentes, apareceram referências a atualizações de interface, sem os exemplos de valores ou listas estruturadas pesquisados. Não se leu tráfego, memória ou dumps.
 - A [leitura de memória no Windows](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-readprocessmemory) exige acesso de leitura e uma região acessível. Não foi identificado contrato autorizado que descreva os dados. O projeto não abre o processo para ler memória. A [acessibilidade via UI Automation](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/ui-automation-support-for-the-tooltip-control-type) depende de o cliente expor controles e texto. A verificação ao vivo ficou inconclusiva por erro de registro do ambiente de automação do Windows (`windows.uiAccess`, 0x80070005).

@@ -3,7 +3,9 @@ import json
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from decimal import Decimal
+from itertools import count
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -118,8 +120,10 @@ class Items(unittest.TestCase):
             path.write_text(json.dumps(doc))
             reader = JsonReader(path)
             self.assertEqual(Decimal("10.5"), reader.read().modifiers[0].value)
+            repeated = reader.read()
+            self.assertTrue(repeated.missing)
             with self.assertRaises(ValueError):
-                reader.read()
+                repeated.validate(False, False)
             for change in (dict(kind="dungeon"), dict(timestamp_ms=0), dict(modifiers=[{"name": "Mana", "tier": True}])):
                 path.write_text(json.dumps({**doc, **change}))
                 with self.assertRaises(ValueError):
@@ -223,7 +227,7 @@ Stat Multiplier: +9%"""
             result.validate(True, False)
 
 
-class Rerolls(unittest.TestCase):
+class RerollCase(unittest.TestCase):
     def setUp(self):
         self.engine = AutomationEngine(Mock())
         self.reader = Mock()
@@ -235,7 +239,12 @@ class Rerolls(unittest.TestCase):
             mock = patch("src.automation." + name)
             setattr(self, name, mock.start())
             self.addCleanup(mock.stop)
+        clock = patch("src.automation.monotonic", side_effect=count())
+        clock.start()
+        self.addCleanup(clock.stop)
 
+
+class Rerolls(RerollCase):
     def run_loop(self, *readings, limit=5):
         self.reader.read.side_effect = readings
         return self.engine._loop("dungeon", self.reader, self.target, 0, 0, limit)[0]
@@ -245,7 +254,7 @@ class Rerolls(unittest.TestCase):
         self.pyautogui.click.assert_not_called()
 
     def test_final_roll_and_mandatory(self):
-        self.assertTrue(self.run_loop(self.miss, self.dungeon, limit=1))
+        self.assertTrue(self.run_loop(self.miss, self.dungeon, self.dungeon, limit=1))
         self.pyautogui.click.assert_called_once_with(547, 473)
         self.keyboard.press.assert_not_called()
 
@@ -254,7 +263,8 @@ class Rerolls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.run_loop(invalid)
         self.pyautogui.click.assert_not_called()
-        self.assertFalse(self.run_loop(self.miss, self.miss))
+        with self.assertRaisesRegex(ValueError, "não mudou em 3 segundos"):
+            self.run_loop(*[self.miss] * 9)
         self.pyautogui.click.assert_called_once()
 
     def test_incomplete_with_realm_never_clicks(self):
@@ -286,10 +296,75 @@ class Rerolls(unittest.TestCase):
         self.keyboard.press.assert_not_called()
 
     def test_item_shift_click(self):
-        self.reader.read.side_effect = [parse_item(ARMOR), parse_item("T7 Health +999")]
+        self.reader.read.side_effect = [parse_item(ARMOR)] + [parse_item("T7 Health +999")] * 2
         self.pyautogui.position.return_value = (100, 200)
         target = criteria("t7", {"mode": "ANY"})
         found, _ = self.engine._loop("t7", self.reader, target, 0, 0, 1)
         self.assertTrue(found)
         self.keyboard.release.assert_called_once_with("shift")
         self.pyautogui.mouseUp.assert_called_once_with(button="left")
+
+
+class WaitForChange(RerollCase):
+    """O item antigo ainda na tela nunca provoca outro clique."""
+    bad = parse_item("T3 Health +10")
+    other_bad = parse_item("T3 Health +11")
+    good = parse_item("T7 Health +999")
+    other = parse_item("T7 Health +998")
+    gone = Reading((), problem="Nenhum item aberto.", missing=True)
+    illegible = Reading((), problem="Linha ilegível.")
+
+    def items(self, *readings, limit=5):
+        self.pyautogui.position.return_value = (100, 200)
+        self.reader.read.side_effect = readings
+        return self.engine._loop("t7", self.reader, criteria("t7", {"mode": "ANY"}), 0, 0, limit)
+
+    def clicks(self):
+        return self.pyautogui.mouseDown.call_count
+
+    def test_late_game(self):
+        self.assertTrue(self.items(self.bad, self.bad, self.bad, self.good, self.good)[0])
+        self.assertEqual(1, self.clicks())
+
+    def test_never_changes(self):
+        with self.assertRaisesRegex(ValueError, "não mudou em 3 segundos"):
+            self.items(*[self.bad] * 9)
+        self.assertEqual(1, self.clicks())
+
+    def test_disagreement(self):
+        with self.assertRaisesRegex(ValueError, "Leituras diferentes"):
+            self.items(self.bad, self.good, self.other)
+        self.assertEqual(1, self.clicks())
+
+    def test_box_blinks(self):
+        self.assertTrue(self.items(self.bad, self.gone, self.good, self.good)[0])
+        self.assertEqual(1, self.clicks())
+
+    def test_illegible_after_click(self):
+        with self.assertRaisesRegex(ValueError, "ilegível"):
+            self.items(self.bad, self.illegible, self.good, self.good)
+        self.assertEqual(1, self.clicks())
+
+    def test_stop_while_waiting(self):
+        readings = iter([self.bad, self.bad])
+
+        def read():
+            reading = next(readings)
+            if self.clicks():
+                self.engine.stop()
+            return reading
+        self.pyautogui.position.return_value = (100, 200)
+        self.reader.read.side_effect = read
+        self.assertEqual((False, "Parado"),
+                         self.engine._loop("t7", self.reader, criteria("t7", {"mode": "ANY"}), 0, 0, 5))
+        self.assertEqual(1, self.clicks())
+
+    def test_json_single_read(self):
+        self.assertTrue(self.items(self.bad, replace(self.good, confirmed=True))[0])
+        self.assertEqual(2, self.reader.read.call_count)
+
+    def test_mouse_moved_between_rolls(self):
+        self.pyautogui.position.side_effect = [(100, 200)] * 3 + [(101, 200)]
+        with self.assertRaisesRegex(ValueError, "mouse saiu do lugar"):
+            self.items(self.bad, self.other_bad, self.other_bad)
+        self.assertEqual(1, self.clicks())

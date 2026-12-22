@@ -10,13 +10,16 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from src.catalog import search
 from src.config import COLORS, UI_CONFIG
 
 
 class AttributeRow:
     """Linha de entrada para atributo com valor."""
+    TIER_MODES = {"ou melhor": "min", "exato": "exact"}
     
-    def __init__(self, parent, on_delete, name_val="", value_val="", show_value=True, show_required=False, tier_val=None):
+    def __init__(self, parent, on_delete, name_val="", value_val="", show_value=True, show_required=False, tier_val=None,
+                 names=(), tier_mode="min"):
         """
         Cria uma linha de atributo.
         
@@ -27,16 +30,23 @@ class AttributeRow:
             value_val: Valor inicial do valor.
             show_value: Se deve mostrar campo de valor.
             show_required: Se deve mostrar checkbox de obrigatório.
+            names: Nomes oferecidos na lista.
+            tier_mode: "min" (este tier ou melhor) ou "exact".
         """
-        self.frame = ctk.CTkFrame(parent, fg_color="transparent")
-        self.frame.pack(fill="x", pady=5, padx=5)
+        self.names = names
+        self.outer = ctk.CTkFrame(parent, fg_color="transparent")
+        self.outer.pack(fill="x", pady=5, padx=5)
+        self.frame = ctk.CTkFrame(self.outer, fg_color="transparent")
+        self.frame.pack(fill="x")
+        self.suggestions = None
         
         # Label e entrada do nome
         ctk.CTkLabel(self.frame, text="Nome:", font=(UI_CONFIG['font_family'], 11)).pack(side="left", padx=5)
-        self.name_entry = ctk.CTkEntry(self.frame, width=180, height=35, placeholder_text="Ex: Strength")
+        self.name_entry = ctk.CTkComboBox(self.frame, width=210, height=35, values=sorted(names) or [""],
+                                          command=self.choose)
         self.name_entry.pack(side="left", padx=5)
-        if name_val:
-            self.name_entry.insert(0, name_val)
+        self.name_entry.set(name_val)
+        self.name_entry.bind("<KeyRelease>", lambda _: self.show_suggestions())
         
         # Campo de valor (opcional)
         self.value_entry = None
@@ -49,11 +59,14 @@ class AttributeRow:
         
         self.tier_entry = None
         if tier_val is not None:
-            ctk.CTkLabel(self.frame, text="Tier exato").pack(side="left", padx=5)
+            ctk.CTkLabel(self.frame, text="Tier").pack(side="left", padx=5)
             self.tier_entry = ctk.CTkEntry(self.frame, width=85, height=35, placeholder_text="Qualquer")
             self.tier_entry.pack(side="left", padx=5)
             if tier_val != "":
                 self.tier_entry.insert(0, str(tier_val))
+            self.tier_mode = ctk.CTkOptionMenu(self.frame, width=110, height=35, values=list(self.TIER_MODES))
+            self.tier_mode.set("exato" if tier_mode == "exact" else "ou melhor")
+            self.tier_mode.pack(side="left", padx=5)
 
         # Checkbox de obrigatório (opcional)
         self.required_var = None
@@ -70,6 +83,36 @@ class AttributeRow:
             command=lambda: on_delete(self)
         )
         self.delete_btn.pack(side="left", padx=5)
+    
+    def show_suggestions(self):
+        """Mostra abaixo da linha os nomes que combinam com o texto digitado."""
+        if self.suggestions:
+            self.suggestions.destroy()
+            self.suggestions = None
+        text = self.get_name()
+        found = search(text, self.names) if text else []
+        self.name_entry.configure(values=found or sorted(self.names) or [""])
+        found = [] if found == [text] else found[:6]
+        if found:
+            self.suggestions = ctk.CTkFrame(self.outer, fg_color="transparent")
+            self.suggestions.pack(fill="x", padx=50, pady=(3, 0))
+            for name in found:
+                ctk.CTkButton(
+                    self.suggestions, text=name, width=10, height=26, fg_color="gray30", hover_color="gray40",
+                    text_color="white", command=lambda name=name: self.choose(name)
+                ).pack(side="left", padx=3)
+        return found
+    
+    def choose(self, name):
+        """Preenche o nome e fecha as sugestões."""
+        self.set_name(name)
+        if self.suggestions:
+            self.suggestions.destroy()
+            self.suggestions = None
+    
+    def set_name(self, name):
+        """Define o nome do atributo."""
+        self.name_entry.set(name)
     
     def get_name(self):
         """Retorna o nome do atributo."""
@@ -94,13 +137,14 @@ class AttributeRow:
     
     def destroy(self):
         """Remove o widget."""
-        self.frame.destroy()
+        self.outer.destroy()
     
     def to_dict(self):
         """Converte para dicionário."""
         data = {'name': self.get_name()}
         if self.tier_entry and self.tier_entry.get().strip():
             data["tier"] = self.tier_entry.get().strip()
+            data["tier_mode"] = self.TIER_MODES[self.tier_mode.get()]
         if self.value_entry:
             data['value'] = self.get_value()
         if self.required_var:

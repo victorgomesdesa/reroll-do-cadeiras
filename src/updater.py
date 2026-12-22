@@ -170,6 +170,7 @@ class AutoUpdater:
         new_exe = new_exe_path.replace('/', '\\')
         cur_exe = current_exe.replace('/', '\\')
         cur_dir = os.path.dirname(current_exe).replace('/', '\\')
+        exe_name = cur_exe.rsplit('\\', 1)[-1]
         
         return f'''@echo off
 chcp 65001 >nul
@@ -181,7 +182,7 @@ echo Aguardando programa fechar...
 
 :WAIT_LOOP
 timeout /t 1 /nobreak >nul
-tasklist /FI "IMAGENAME eq RerollDoCadeiras.exe" 2>NUL | find /I /N "RerollDoCadeiras.exe">NUL
+tasklist /FI "IMAGENAME eq {exe_name}" /FO CSV /NH 2>NUL | find /I "{exe_name}">NUL
 if "%ERRORLEVEL%"=="0" (
     echo    Ainda em execucao, aguardando...
     goto WAIT_LOOP
@@ -202,8 +203,8 @@ if errorlevel 1 (
     if errorlevel 1 (
         echo.
         echo ERRO FATAL: Nao foi possivel copiar o arquivo.
-        echo Copie manualmente de: {new_exe}
-        echo Para: {cur_exe}
+        echo Copie manualmente de: "{new_exe}"
+        echo Para: "{cur_exe}"
         pause
         exit /b 1
     )
@@ -222,6 +223,7 @@ echo Iniciando nova versao em 3 segundos...
 timeout /t 3 /nobreak >nul
 
 cd /d "{cur_dir}"
+set PYINSTALLER_RESET_ENVIRONMENT=1
 start "" "{cur_exe}"
 
 echo.
