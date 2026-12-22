@@ -46,7 +46,7 @@ class AutomationEngine:
             if self.cancelled.wait(pause):
                 return
             if tuple(pyautogui.position()) != point:
-                raise ValueError("O cursor se moveu antes do clique.")
+                raise ValueError("O mouse saiu do lugar. Deixe-o parado sobre o item.")
             check_window(point)
             if self.cancelled.is_set():
                 return
@@ -95,7 +95,8 @@ class AutomationEngine:
                 if reading.modifiers != previous:
                     break
             if monotonic() >= deadline:
-                raise ValueError(f"O roll não mudou em {CHANGE_LIMIT} segundos. Verifique os recursos.")
+                raise ValueError(f"O roll não mudou em {CHANGE_LIMIT} segundos. "
+                                 "Confira se há recursos e se o material está selecionado.")
             if self.cancelled.wait(0.05):
                 return None
         if reading.confirmed:
@@ -136,7 +137,8 @@ class AutomationEngine:
             if point is None:
                 raise ValueError("Botão Reroll Mods não confirmado.")
             if target is not None and target != point:
-                raise ValueError("A posição de reroll mudou.")
+                raise ValueError("O botão Reroll Mods mudou de lugar." if dungeon else
+                                 "O mouse saiu do lugar. Deixe-o parado sobre o item.")
             target = point
             check_window(point)
             if self.cancelled.is_set():

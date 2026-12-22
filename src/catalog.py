@@ -8,13 +8,15 @@ ITEM_NAMES = (
     "All Attributes", "All Spells", "Armor", "Attack Speed", "Basic Damage", "Bleed Chance",
     "Brute Damage", "Counterattack", "Critical Chance", "Critical Damage", "Dexterity",
     "Dodge", "DoT Damage", "Duality Damage", "Duality Penetration", "Duality Protection",
-    "Elemental Damage", "Elemental Protection", "Elemental Spells", "Energy Shield on Hit",
-    "Energy Shield on Kill", "Energy Shield Percent", "Energy Shield Regen", "Experience",
-    "Gold", "Harvest Chance", "Haste on use", "Health", "Health on Hit", "Health on Kill",
+    "Elemental Damage", "Elemental Protection", "Elemental Spells", "Energy Shield",
+    "Energy Shield on Hit", "Energy Shield on Kill", "Energy Shield Percent",
+    "Energy Shield Recovery", "Energy Shield Regen", "Experience", "Gold", "Harvest Chance",
+    "Haste on use", "Health", "Health on Block", "Health on Hit", "Health on Kill",
     "Health Percent", "Health Recovery", "Health Regen", "Intelligence", "Mana",
-    "Mana Percent", "Mana Regen", "Movement Speed", "Physical Damage", "Physical Penetration",
-    "Physical Protection", "Poison Chance", "Spell Damage", "Strength", "Suppression Chance",
-    "Vitality",
+    "Mana on Kill", "Mana Percent", "Mana Recovery", "Mana Regen", "Mana Transfusion",
+    "Movement Speed", "Physical Damage", "Physical Penetration", "Physical Protection",
+    "Poison Chance", "Quick Heal", "Recovery Effectiveness", "Spell Avoid", "Spell Damage",
+    "Strength", "Suppression Chance", "Vitality",
 )
 
 DUNGEON_NAMES = (

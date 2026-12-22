@@ -308,6 +308,7 @@ class Rerolls(RerollCase):
 class WaitForChange(RerollCase):
     """O item antigo ainda na tela nunca provoca outro clique."""
     bad = parse_item("T3 Health +10")
+    other_bad = parse_item("T3 Health +11")
     good = parse_item("T7 Health +999")
     other = parse_item("T7 Health +998")
     gone = Reading((), problem="Nenhum item aberto.", missing=True)
@@ -361,3 +362,9 @@ class WaitForChange(RerollCase):
     def test_json_single_read(self):
         self.assertTrue(self.items(self.bad, replace(self.good, confirmed=True))[0])
         self.assertEqual(2, self.reader.read.call_count)
+
+    def test_mouse_moved_between_rolls(self):
+        self.pyautogui.position.side_effect = [(100, 200)] * 3 + [(101, 200)]
+        with self.assertRaisesRegex(ValueError, "mouse saiu do lugar"):
+            self.items(self.bad, self.other_bad, self.other_bad)
+        self.assertEqual(1, self.clicks())
