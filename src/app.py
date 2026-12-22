@@ -9,7 +9,6 @@ from PIL import ImageTk
 import time
 import threading
 import keyboard
-import os
 import win32api
 import win32con
 import win32gui
@@ -17,7 +16,7 @@ import winsound
 
 from src.config import (
     APP_VERSION, AUTO, DEFAULT_HOTKEYS, DEFAULT_SETTINGS, MANUAL,
-    THEME, UI_CONFIG, capture_source, get_icon_path
+    THEME, UI_CONFIG, capture_source
 )
 from src.catalog import DUNGEON_NAMES, ITEM_NAMES, new_names, unknown_names
 from src.presets import PresetManager, ConfigManager
@@ -29,7 +28,7 @@ from src.updater import AutoUpdater
 from src.window import find_game
 from src.ui.tabs import ValuesTab, SearchTab, DungeonTab, T7Tab, SkillSpamTab
 from src.ui.components import (
-    LogWindow, button, entry, font, icon_font, label, option_menu
+    LogWindow, button, entry, font, icon_font, label, option_menu, set_icon, with_key
 )
 from src.ui.panel import MAX_ROWS, Panel
 from src.ui.dialogs import HotkeySettingsDialog, NewPresetDialog, UpdateDialog, UpdateProgressDialog
@@ -124,12 +123,7 @@ class GameAutomation:
         self.root.minsize(*UI_CONFIG['window_min_size'])
         
         # Ícone
-        try:
-            icon_path = get_icon_path()
-            if os.path.exists(icon_path):
-                self.root.iconphoto(True, tk.PhotoImage(file=icon_path))
-        except:
-            pass
+        set_icon(self.root)
     
     def _setup_ui(self):
         """Constrói a interface: menu lateral, telas e barra de baixo."""
@@ -229,7 +223,7 @@ class GameAutomation:
             entry(row, textvariable=variable, width=70, justify="center").pack(side="left")
             label(row, unit, color='muted').pack(side="left", padx=(6, 24))
         
-        row = section("Atalhos")
+        row = section("Atalhos", "Para deixar o app aberto sem atrapalhar outros programas, deixe as teclas em branco.")
         self.hotkeys_label = label(row, "", color='muted')
         self.hotkeys_label.pack(side="left")
         button(row, "Mudar atalhos", self._open_hotkeys_settings).pack(side="right")
@@ -291,13 +285,13 @@ class GameAutomation:
         if not enabled:
             return
         # Configura os novos bindings
-        self.root.bind(f'<{self.hotkeys["region"]}>', lambda e: self.select_region_visual())
-        self.root.bind(f'<{self.hotkeys["test"]}>', lambda e: self.test_capture_detailed())
-        self.root.bind(f'<{self.hotkeys["start"]}>', lambda e: self.start_automation())
-        self.root.bind(f'<{self.hotkeys["stop"]}>', lambda e: self.stop_automation())
+        for action, callback in (("region", self.select_region_visual), ("test", self.test_capture_detailed),
+                                 ("start", self.start_automation), ("stop", self.stop_automation)):
+            if self.hotkeys[action]:
+                self.root.bind(f'<{self.hotkeys[action]}>', lambda e, callback=callback: callback())
     
     def setup_global_hotkeys(self):
-        """Configura atalhos globais."""
+        """Configura atalhos globais. Atalho em branco não é registrado."""
         try:
             keyboard.unhook_all_hotkeys()
         except:
@@ -308,17 +302,20 @@ class GameAutomation:
             for action, callback in (("region", self.select_region_visual),
                                      ("test", self.test_capture_detailed),
                                      ("start", self.start_automation)):
-                keyboard.add_hotkey(self.hotkeys[action].lower(), self.root.after, args=(0, callback))
+                if self.hotkeys[action]:
+                    keyboard.add_hotkey(self.hotkeys[action].lower(), self.root.after, args=(0, callback))
 
             def cancel():
                 self.automation.stop()
                 self.root.after(0, self.stop_automation)
 
-            keyboard.add_hotkey(self.hotkeys['stop'].lower(), cancel)
+            if self.hotkeys['stop']:
+                keyboard.add_hotkey(self.hotkeys['stop'].lower(), cancel)
             
             # Hotkey do Skill Spam
             skill_spam_hotkey = self.tab_skill_spam.get_hotkey()
-            keyboard.add_hotkey(skill_spam_hotkey.lower(), self.toggle_skill_spam)
+            if skill_spam_hotkey:
+                keyboard.add_hotkey(skill_spam_hotkey.lower(), self.toggle_skill_spam)
             
             self.log(f"⌨️ Atalhos: {self.hotkeys['region']}/{self.hotkeys['test']}/{self.hotkeys['start']}/{self.hotkeys['stop']}")
         except Exception as e:
@@ -494,6 +491,9 @@ class GameAutomation:
         except ValueError as exc:
             self.update_status("Falta configurar", "warning", str(exc))
         else:
+            if not self.hotkeys['start']:
+                self.update_status("Atalho Iniciar desligado", "info", "Para usar no jogo, escolha uma tecla em Ajustes.")
+                return
             self.update_status("Pronto para iniciar", "success", f"{place} e aperte {self.hotkeys['start']} no jogo.")
 
     def _reader(self, mode):
@@ -569,8 +569,9 @@ class GameAutomation:
             self.panel.finish("Encontrado", "ok", message)
         else:
             again = "abra o Dungeon Master" if self.mode == "dungeon" else "deixe o mouse sobre o item"
+            key = self.hotkeys['start']
             self.panel.finish("Parou", "warning",
-                              f"{message}\n\nPara recomeçar, {again} e aperte {self.hotkeys['start']}.")
+                              message + (f"\n\nPara recomeçar, {again} e aperte {key}." if key else ""))
         winsound.MessageBeep(winsound.MB_ICONASTERISK if success else winsound.MB_ICONEXCLAMATION)
 
     def _has_focus(self):
@@ -623,7 +624,7 @@ class GameAutomation:
             self.open_window()
         if messagebox.askyesno("Confira os nomes", "\n".join(lines) + "\n\nUsar assim mesmo?"):
             self.confirmed_names.update(name_key(name) for name, _ in unknown)
-            self.update_status("Nomes confirmados", "success", f"Volte ao jogo e aperte {self.hotkeys['start']}.")
+            self.update_status("Nomes confirmados", "success", f"Volte ao jogo e aperte {self.hotkeys['start']}." if self.hotkeys['start'] else "Inicie de novo.")
         return False
 
     def start_automation(self):
@@ -657,7 +658,7 @@ class GameAutomation:
             return
         self.is_running = True
         self._show_start_button()
-        self.update_status("Rolando", "running", f"{self.hotkeys['stop']} para parar.")
+        self.update_status("Rolando", "running", f"{self.hotkeys['stop'] or 'Use o botão'} para parar.")
         self.log(f"▶️ Automação iniciada ({mode})")
 
     def _start_or_stop(self):
@@ -666,7 +667,7 @@ class GameAutomation:
     def _show_start_button(self):
         action = "stop" if self.is_running else "start"
         self.start_button.configure(
-            text=f"{'Parar' if self.is_running else 'Iniciar'} ({self.hotkeys[action]})",
+            text=with_key("Parar" if self.is_running else "Iniciar", self.hotkeys[action]),
             fg_color=THEME[action], hover_color=THEME[action + "_hover"])
 
     def stop_automation(self):
@@ -723,7 +724,8 @@ class GameAutomation:
             self.log_to_detail(f"🖥️ Programa: {program}", 'info')
             
             hotkey = self.tab_skill_spam.get_hotkey()
-            self.log(f"⌨️ Pressione {hotkey.upper()} para parar")
+            if hotkey:
+                self.log(f"⌨️ Pressione {hotkey.upper()} para parar")
             
             # Inicia threads para cada skill
             self.skill_spam_threads = []
@@ -1100,9 +1102,9 @@ class GameAutomation:
     
     def _update_hotkey_labels(self):
         """Atualiza labels com atalhos."""
-        self.btn_region.configure(text=f"Marcar área manual ({self.hotkeys['region']})")
+        self.btn_region.configure(text=with_key("Marcar área manual", self.hotkeys['region']))
         self.hotkeys_label.configure(text="   ".join(
-            f"{name} {self.hotkeys[action]}" for action, name in
+            f"{name} {self.hotkeys[action] or 'sem tecla'}" for action, name in
             (("region", "Área"), ("test", "Testar"), ("start", "Iniciar"), ("stop", "Parar"))))
         for name in PAGES[:4]:
             self.tabs[name].update_instructions(self.hotkeys)

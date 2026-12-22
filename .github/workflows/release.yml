@@ -41,7 +41,7 @@ jobs:
           $languages = & './tesseract_portable/tesseract.exe' --list-langs --tessdata-dir "$pwd/tesseract_portable/tessdata"
           if ($LASTEXITCODE -ne 0 -or $languages -notcontains 'eng') { throw 'English language missing' }
       - name: Build executable
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name RerollDoCadeiras --collect-all customtkinter --add-data "tesseract_portable;tesseract_portable" main.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name RerollDoCadeiras --icon icone.ico --add-data "icone.ico;." --collect-all customtkinter --add-data "tesseract_portable;tesseract_portable" main.py
       - name: Verify bundled files
         shell: pwsh
         run: |
@@ -49,7 +49,7 @@ jobs:
           from PyInstaller.archive.readers import CArchiveReader
           archive = CArchiveReader('dist/RerollDoCadeiras.exe')
           names = {name.replace('\\', '/') for name in archive.toc}
-          for required in ('tesseract_portable/tesseract.exe', 'tesseract_portable/tessdata/eng.traineddata'):
+          for required in ('icone.ico', 'tesseract_portable/tesseract.exe', 'tesseract_portable/tessdata/eng.traineddata'):
               assert required in names, f'Missing {required}'
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw 'Bundle verification failed' }

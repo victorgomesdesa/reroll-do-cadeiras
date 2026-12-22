@@ -10,7 +10,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from src.catalog import search
-from src.config import THEME, UI_CONFIG
+from src.config import THEME, UI_CONFIG, get_icon_path
 
 
 CHECK, CROSS = "\ue73e", "\ue711"
@@ -22,6 +22,19 @@ def font(size=13, bold=False):
 
 def icon_font(size=14):
     return (UI_CONFIG['icon_family'], size)
+
+
+def set_icon(window):
+    """Põe o ícone do app na janela. Sem o arquivo, fica o padrão."""
+    try:
+        window.iconbitmap(get_icon_path())
+    except tk.TclError:
+        pass
+
+
+def with_key(text, key):
+    """Texto de um botão com o atalho, se houver."""
+    return f"{text} ({key})" if key else text
 
 
 def label(parent, text="", size=13, bold=False, color='text', **kwargs):
@@ -298,6 +311,7 @@ class LogWindow:
             return
         
         self.window = ctk.CTkToplevel(self.parent)
+        set_icon(self.window)
         self.window.title("📊 Log Detalhado")
         self.window.geometry("750x500")
         self.window.attributes('-topmost', True)
