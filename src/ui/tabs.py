@@ -9,35 +9,68 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from src.config import UI_CONFIG
-from src.ui.components import AttributeRow, PresetSelector
+from src.config import THEME, UI_CONFIG
+from src.ui.components import (
+    AttributeRow, PresetSelector, ReadingCard, entry, font, icon_font, label, link, segmented
+)
+
+
+ITEM_MODES = {"Valores": "values", "Atributos": "attributes", "T7": "t7"}
 
 
 class BaseTab:
-    """Classe base para abas."""
-    
+    """Tela com cabeçalho fixo (título e presets) e corpo rolável."""
+    preset_type = ""
+    mode = ""
+    title = ""
+
     def __init__(self, parent, app):
         """
-        Inicializa a aba.
+        Inicializa a tela.
         
         Args:
-            parent: Widget pai (tab do CTkTabview).
+            parent: Widget pai.
             app: Referência para a aplicação principal.
         """
         self.parent = parent
         self.app = app
         self.entries = []
-    
+        self.page = ctk.CTkFrame(parent, fg_color="transparent")
+        header = ctk.CTkFrame(self.page, fg_color="transparent")
+        header.pack(fill="x", padx=22, pady=(18, 10))
+        self.segment = None
+        if self.mode in ITEM_MODES.values():
+            self.segment = segmented(header, list(ITEM_MODES), lambda name: self.app.show_page(ITEM_MODES[name]))
+            self.segment.pack(side="left")
+        else:
+            label(header, self.title, 18, bold=True).pack(side="left")
+        self.preset_selector = PresetSelector(
+            header,
+            on_select=lambda name: self.app.on_preset_selected(self.preset_type, name),
+            on_save=lambda: self.app.save_current_preset(self.preset_type),
+            on_delete=lambda: self.app.delete_preset_dialog(self.preset_type)
+        )
+        self.body = ctk.CTkScrollableFrame(self.page, fg_color="transparent")
+        self.body.pack(fill="both", expand=True, padx=(14, 6), pady=(0, 6))
+        self._build_ui()
+        self.card = ReadingCard(self.body, lambda: self.app.test_capture_detailed())
+
+    def show(self):
+        """Abre a tela."""
+        if self.segment:
+            self.segment.set(next(name for name, mode in ITEM_MODES.items() if mode == self.mode))
+        self.page.pack(fill="both", expand=True)
+
     def get_entries_data(self):
         """Retorna dados de todas as entradas."""
         return [entry.to_dict() for entry in self.entries if entry.get_name()]
-    
+
     def clear_entries(self):
         """Remove todas as entradas."""
         for entry in self.entries[:]:
             entry.destroy()
         self.entries.clear()
-    
+
     def _on_delete_entry(self, entry):
         """Callback para exclusão de entrada."""
         if len(self.entries) <= 1:
@@ -49,59 +82,25 @@ class BaseTab:
         self.app.log("✓ Atributo removido")
         self.app.save_config()
 
+    def update_instructions(self, hotkeys):
+        self.card.test_button.configure(text=f"Testar leitura ({hotkeys['test']})")
+
 
 class ValuesTab(BaseTab):
-    """Aba de busca por valores específicos."""
-    
-    def __init__(self, parent, app):
-        super().__init__(parent, app)
-        self.preset_selector = None
-        self.inner_frame = None
-        self._build_ui()
-    
+    """Todos os atributos com o valor mínimo pedido."""
+    preset_type = "values"
+    mode = "values"
+
     def _build_ui(self):
-        """Constrói a interface da aba."""
-        # Header com título e presets
-        header_frame = ctk.CTkFrame(self.parent, fg_color="transparent")
-        header_frame.pack(fill="x", padx=15, pady=(15, 10))
-        
-        ctk.CTkLabel(
-            header_frame, text="📝 Atributos e Valores Alvos",
-            font=(UI_CONFIG['font_family'], 14, "bold")
-        ).pack(side="left")
-        
-        # Seletor de presets
-        self.preset_selector = PresetSelector(
-            header_frame,
-            on_select=lambda x: self.app.on_preset_selected('values', x),
-            on_save=lambda: self.app.save_current_preset('values'),
-            on_delete=lambda: self.app.delete_preset_dialog('values')
-        )
-        
-        # Frame scrollável para atributos
-        attr_frame = ctk.CTkScrollableFrame(self.parent, corner_radius=10, height=220)
-        attr_frame.pack(fill="x", padx=15, pady=(0, 10))
-        self.inner_frame = attr_frame
-        
-        # Adicionar primeira linha
+        """Constrói a interface da tela."""
+        label(self.body, "Parar quando o item tiver todos estes. O mínimo pode ser 800 ou 15%.",
+              color='muted', anchor="w").pack(fill="x", padx=4, pady=(0, 8))
+        AttributeRow.heading(self.body)
+        self.inner_frame = ctk.CTkFrame(self.body, fg_color="transparent")
+        self.inner_frame.pack(fill="x")
         self.add_row()
-        
-        # Botão adicionar
-        ctk.CTkButton(
-            self.parent, text="➕ ADICIONAR ATRIBUTO",
-            command=self.add_row, height=40,
-            font=(UI_CONFIG['font_family'], 12, "bold"),
-            fg_color="#2563eb", hover_color="#1d4ed8"
-        ).pack(pady=10, padx=15, fill="x")
-        
-        # Instruções
-        ctk.CTkLabel(
-            self.parent,
-            text="💡 Use 15 ou 15% e, se quiser, um tier. A opção 'ou melhor' aceita tiers acima. Todos os requisitos devem ser atendidos.",
-            text_color="#6b7280", wraplength=600,
-            font=(UI_CONFIG['font_family'], 10)
-        ).pack(pady=(0, 15), padx=15)
-    
+        link(self.body, "+ Adicionar atributo", self.add_row).pack(anchor="w", pady=(6, 0))
+
     def add_row(self, name_val="", value_val="", tier_val="", tier_mode="min"):
         """Adiciona uma linha de atributo."""
         entry = AttributeRow(
@@ -119,7 +118,7 @@ class ValuesTab(BaseTab):
         
         if name_val or value_val:
             self.app.root.after(100, self.app.save_config)
-    
+
     def load_data(self, data):
         """Carrega dados de um preset."""
         self.clear_entries()
@@ -135,88 +134,31 @@ class ValuesTab(BaseTab):
 class SearchTab(BaseTab):
     """Busca por nome com restrições opcionais."""
     preset_type = "search"
-    title = "📋 Atributos para Buscar"
-    help_text = "Mínimo e tier são opcionais. No modo Mínimo, os obrigatórios contam para o total."
-    
-    def __init__(self, parent, app):
-        super().__init__(parent, app)
-        self.preset_selector = None
-        self.inner_frame = None
-        self.min_mode_var = None
-        self.min_count_entry = None
-        self._build_ui()
-    
+    mode = "attributes"
+    help_text = "Mínimo e tier são opcionais. Os obrigatórios contam para o total."
+    add_text = "+ Adicionar atributo"
+    COUNT_MODES = {"Todos": "ALL", "Pelo menos": "MIN"}
+
     def _build_ui(self):
-        """Constrói a interface da aba."""
-        # Header
-        header_frame = ctk.CTkFrame(self.parent, fg_color="transparent")
-        header_frame.pack(fill="x", padx=15, pady=(15, 10))
-        
-        ctk.CTkLabel(
-            header_frame, text=self.title,
-            font=(UI_CONFIG['font_family'], 14, "bold")
-        ).pack(side="left")
-        
-        # Seletor de presets
-        self.preset_selector = PresetSelector(
-            header_frame,
-            on_select=lambda x: self.app.on_preset_selected(self.preset_type, x),
-            on_save=lambda: self.app.save_current_preset(self.preset_type),
-            on_delete=lambda: self.app.delete_preset_dialog(self.preset_type)
-        )
-        
-        # Frame scrollável
-        search_frame = ctk.CTkScrollableFrame(self.parent, corner_radius=10, height=190)
-        search_frame.pack(fill="x", padx=15, pady=(0, 10))
-        self.inner_frame = search_frame
-        
-        # Adicionar primeira linha
-        self.add_row()
-        
-        # Botão adicionar
-        ctk.CTkButton(
-            self.parent, text="➕ ADICIONAR ATRIBUTO",
-            command=self.add_row, height=40,
-            font=(UI_CONFIG['font_family'], 12, "bold"),
-            fg_color="#2563eb", hover_color="#1d4ed8"
-        ).pack(pady=10, padx=15, fill="x")
-        
-        # Configuração de modo
-        count_frame = ctk.CTkFrame(self.parent, corner_radius=10, fg_color=("gray90", "gray20"))
-        count_frame.pack(fill="x", pady=10, padx=15)
-        
-        ctk.CTkLabel(
-            count_frame, text="🎯 Modo:",
-            font=(UI_CONFIG['font_family'], 12, "bold")
-        ).pack(side="left", padx=10, pady=10)
-        
-        self.min_mode_var = tk.StringVar(value="ALL")
-        
-        ctk.CTkRadioButton(
-            count_frame, text="TODOS", variable=self.min_mode_var,
-            value="ALL", font=(UI_CONFIG['font_family'], 11)
-        ).pack(side="left", padx=5)
-        
-        ctk.CTkRadioButton(
-            count_frame, text="Mínimo:", variable=self.min_mode_var,
-            value="MIN", font=(UI_CONFIG['font_family'], 11)
-        ).pack(side="left", padx=5)
-        
-        self.min_count_entry = ctk.CTkEntry(count_frame, width=60, placeholder_text="3", height=35)
+        """Constrói a interface da tela."""
+        full = self.preset_type == "search"
+        count = ctk.CTkFrame(self.body, fg_color="transparent")
+        count.pack(fill="x", padx=4, pady=(0, 6))
+        label(count, "Parar com", color='muted').pack(side="left", padx=(0, 8))
+        self.count_mode = segmented(count, list(self.COUNT_MODES), lambda _: self.app.refresh_ready())
+        self.count_mode.set("Todos")
+        self.count_mode.pack(side="left")
+        self.min_count_entry = entry(count, width=48, justify="center")
         self.min_count_entry.insert(0, "3")
-        self.min_count_entry.pack(side="left", padx=5)
-        
-        ctk.CTkLabel(
-            count_frame, text="atributo(s)",
-            font=(UI_CONFIG['font_family'], 11)
-        ).pack(side="left", padx=5)
-        
-        # Instruções
-        self.instructions_label = ctk.CTkLabel(
-            self.parent, text=self.help_text, wraplength=900, font=(UI_CONFIG['font_family'], 12)
-        )
-        self.instructions_label.pack(pady=(0, 10), padx=15)
-    
+        self.min_count_entry.pack(side="left", padx=8)
+        label(count, "destes", color='muted').pack(side="left")
+        label(self.body, self.help_text, 12, color='muted', anchor="w").pack(fill="x", padx=4, pady=(0, 6))
+        AttributeRow.heading(self.body, full, full, True)
+        self.inner_frame = ctk.CTkFrame(self.body, fg_color="transparent")
+        self.inner_frame.pack(fill="x")
+        self.add_row()
+        link(self.body, self.add_text, self.add_row).pack(anchor="w", pady=(6, 0))
+
     def add_row(self, name_val="", required_val=False, value_val="", tier_val="", tier_mode="min"):
         """Adiciona uma linha de atributo."""
         entry = AttributeRow(
@@ -236,7 +178,7 @@ class SearchTab(BaseTab):
         
         if name_val:
             self.app.root.after(100, self.app.save_config)
-    
+
     def load_data(self, data):
         """Carrega dados de um preset."""
         self.clear_entries()
@@ -251,15 +193,14 @@ class SearchTab(BaseTab):
         if not self.entries:
             self.add_row()
         
-        # Carrega modo
-        self.min_mode_var.set(data.get('mode', 'ALL'))
+        self.count_mode.set("Pelo menos" if data.get('mode') == "MIN" else "Todos")
         self.min_count_entry.delete(0, 'end')
         self.min_count_entry.insert(0, data.get('min_count', '3'))
-    
+
     def get_mode(self):
         """Retorna o modo selecionado."""
-        return self.min_mode_var.get()
-    
+        return self.COUNT_MODES[self.count_mode.get()]
+
     def get_min_count(self):
         """Retorna a contagem mínima."""
         return self.min_count_entry.get()
@@ -268,184 +209,39 @@ class SearchTab(BaseTab):
 class DungeonTab(SearchTab):
     """Reroll conjunto dos seis mods já adicionados no NPC."""
     preset_type = "dungeon"
-    title = "🏰 Mods desejados • Dungeons"
-    help_text = "Abra o Dungeon Master com os 6 mods visíveis. Escolha os nomes, sem tier ou valor."
-
-    def update_instructions(self, hotkeys):
-        self.instructions_label.configure(
-            text=f"{self.help_text}  {hotkeys['test']} testa sem clicar."
-        )
+    mode = "dungeon"
+    title = "Dungeon"
+    help_text = "Abra o Dungeon Master com os 6 mods visíveis. Escolha só os nomes, sem tier ou valor."
+    add_text = "+ Adicionar modificador"
 
 
 class T7Tab(BaseTab):
-    """Aba de busca por atributos T7."""
-    
-    def __init__(self, parent, app):
-        super().__init__(parent, app)
-        self.preset_selector = None
-        self.inner_frame = None
-        self.mode_var = None
-        self.specific_attr_entry = None
-        self.instructions_label = None
-        self._build_ui()
-    
+    """Busca por atributos T7."""
+    preset_type = "t7"
+    mode = "t7"
+
     def _build_ui(self):
-        """Constrói a interface da aba."""
-        # Header
-        header_frame = ctk.CTkFrame(self.parent, fg_color="transparent")
-        header_frame.pack(fill="x", padx=15, pady=(15, 10))
-        
-        ctk.CTkLabel(
-            header_frame, text="⭐ Buscar Atributo T7",
-            font=(UI_CONFIG['font_family'], 14, "bold")
-        ).pack(side="left")
-        
-        # Seletor de presets
-        self.preset_selector = PresetSelector(
-            header_frame,
-            on_select=lambda x: self.app.on_preset_selected('t7', x),
-            on_save=lambda: self.app.save_current_preset('t7'),
-            on_delete=lambda: self.app.delete_preset_dialog('t7')
-        )
-        
-        # Explicação
-        info_frame = ctk.CTkFrame(self.parent, corner_radius=10, fg_color=("gray85", "gray25"))
-        info_frame.pack(fill="x", padx=15, pady=(0, 15))
-        
-        ctk.CTkLabel(
-            info_frame,
-            text="🎯 Esta aba rola até encontrar um atributo com tier T7.\n"
-                 "Para combinar tiers diferentes, use Busca de Atributos.",
-            font=(UI_CONFIG['font_family'], 11),
-            text_color=("gray30", "gray70"),
-            justify="left"
-        ).pack(padx=15, pady=15, anchor="w")
-        
-        # Modo de busca
-        mode_frame = ctk.CTkFrame(self.parent, corner_radius=10, fg_color=("gray90", "gray20"))
-        mode_frame.pack(fill="x", pady=10, padx=15)
-        
-        ctk.CTkLabel(
-            mode_frame, text="🔍 Modo de Busca:",
-            font=(UI_CONFIG['font_family'], 12, "bold")
-        ).pack(anchor="w", padx=15, pady=(15, 10))
-        
+        """Constrói a interface da tela."""
         self.mode_var = tk.StringVar(value="ANY")
-        
-        # Opção 1: Qualquer T7
-        any_frame = ctk.CTkFrame(mode_frame, fg_color="transparent")
-        any_frame.pack(fill="x", padx=15, pady=5)
-        
-        ctk.CTkRadioButton(
-            any_frame, text="🌟 Qualquer atributo T7",
-            variable=self.mode_var, value="ANY",
-            font=(UI_CONFIG['font_family'], 12),
-            command=self._on_mode_change
-        ).pack(side="left")
-        
-        ctk.CTkLabel(
-            any_frame, text="(para quando qualquer T7 aparecer)",
-            font=(UI_CONFIG['font_family'], 10),
-            text_color="gray50"
-        ).pack(side="left", padx=10)
-        
-        # Opção 2: T7 Específico
-        specific_frame = ctk.CTkFrame(mode_frame, fg_color="transparent")
-        specific_frame.pack(fill="x", padx=15, pady=5)
-        
-        ctk.CTkRadioButton(
-            specific_frame, text="🎯 T7 em atributo específico:",
-            variable=self.mode_var, value="SPECIFIC",
-            font=(UI_CONFIG['font_family'], 12),
-            command=self._on_mode_change
-        ).pack(side="left")
-        
-        self.specific_attr_entry = ctk.CTkEntry(
-            specific_frame, width=200, height=35,
-            placeholder_text="Ex: Mana, Strength, Life...",
-            font=(UI_CONFIG['font_family'], 11),
-            state="disabled"
-        )
-        self.specific_attr_entry.pack(side="left", padx=10)
-        
-        # Frame para múltiplos atributos específicos
-        multi_frame = ctk.CTkFrame(mode_frame, fg_color="transparent")
-        multi_frame.pack(fill="x", padx=15, pady=(5, 15))
-        
-        ctk.CTkLabel(
-            multi_frame,
-            text="💡 Para múltiplos atributos, separe por vírgula: Mana, Life, Strength",
-            font=(UI_CONFIG['font_family'], 10),
-            text_color="gray50"
-        ).pack(anchor="w", padx=25)
-        
-        # Exemplos de T7
-        examples_frame = ctk.CTkFrame(self.parent, corner_radius=10, fg_color=("gray90", "gray20"))
-        examples_frame.pack(fill="x", pady=10, padx=15)
-        
-        ctk.CTkLabel(
-            examples_frame, text="📋 Exemplos de atributos T7:",
-            font=(UI_CONFIG['font_family'], 12, "bold")
-        ).pack(anchor="w", padx=15, pady=(15, 10))
-        
-        examples = [
-            "T7 Mana: +274",
-            "T7 Mana Percent: +113%",
-            "T7 Life: +350",
-            "T7 Strength: +45",
-            "T7 Energy Shield Percent: +50%"
-        ]
-        
-        for example in examples:
-            ctk.CTkLabel(
-                examples_frame,
-                text=f"  • {example}",
-                font=(UI_CONFIG['font_family'], 10),
-                text_color=("#d97706", "#fbbf24")  # Cor laranja/amarela como no jogo
-            ).pack(anchor="w", padx=15, pady=2)
-        
-        ctk.CTkFrame(examples_frame, height=10, fg_color="transparent").pack()
-        
-        # Botão de teste
-        test_frame = ctk.CTkFrame(self.parent, fg_color="transparent")
-        test_frame.pack(fill="x", padx=15, pady=(10, 5))
-        
-        self.test_button = ctk.CTkButton(
-            test_frame, text="🔍 TESTAR CAPTURA T7",
-            command=lambda: self.app.test_capture_detailed(),
-            height=40, width=200,
-            font=(UI_CONFIG['font_family'], 12, "bold"),
-            fg_color="#7c3aed", hover_color="#6d28d9"
-        )
-        self.test_button.pack(side="left")
-        
-        self.test_result_label = ctk.CTkLabel(
-            test_frame, text="",
-            font=(UI_CONFIG['font_family'], 10),
-            text_color="#6b7280"
-        )
-        self.test_result_label.pack(side="left", padx=15)
-        
-        # Instruções
-        self.instructions_label = ctk.CTkLabel(
-            self.parent,
-            text="💡 1. Escolha o modo | 2. Deixe o mouse sobre o item | 3. F5 para iniciar",
-            text_color="#6b7280", wraplength=600,
-            font=(UI_CONFIG['font_family'], 10)
-        )
-        self.instructions_label.pack(pady=(5, 15), padx=15)
-    
+        label(self.body, "Parar quando aparecer um T7. Para combinar tiers, use Atributos.",
+              color='muted', anchor="w").pack(fill="x", padx=4, pady=(0, 10))
+        for text, value in (("Qualquer atributo T7", "ANY"), ("Só nestes atributos", "SPECIFIC")):
+            ctk.CTkRadioButton(self.body, text=text, variable=self.mode_var, value=value, font=font(),
+                               text_color=THEME['text'], command=self._on_mode_change).pack(anchor="w", padx=4, pady=5)
+        self.specific_attr_entry = entry(self.body, state="disabled")
+        self.specific_attr_entry.pack(fill="x", padx=(34, 4), pady=(2, 2))
+        label(self.body, "Separe por vírgula: Mana, Health, Strength", 12, color='muted', anchor="w").pack(
+            fill="x", padx=34)
+
     def _on_mode_change(self):
         """Callback quando o modo muda."""
-        if self.mode_var.get() == "SPECIFIC":
-            self.specific_attr_entry.configure(state="normal")
-        else:
-            self.specific_attr_entry.configure(state="disabled")
-    
+        self.specific_attr_entry.configure(state="normal" if self.mode_var.get() == "SPECIFIC" else "disabled")
+        self.app.refresh_ready()
+
     def get_mode(self):
         """Retorna o modo selecionado."""
         return self.mode_var.get()
-    
+
     def get_specific_attributes(self):
         """Retorna lista de atributos específicos."""
         text = self.specific_attr_entry.get().strip()
@@ -453,7 +249,7 @@ class T7Tab(BaseTab):
             return []
         # Separa por vírgula e limpa espaços
         return [attr.strip().lower() for attr in text.split(',') if attr.strip()]
-    
+
     def load_data(self, data):
         """Carrega dados de um preset."""
         if isinstance(data, dict):
@@ -464,19 +260,13 @@ class T7Tab(BaseTab):
             if attrs:
                 self.specific_attr_entry.insert(0, ', '.join(attrs))
             self._on_mode_change()
-    
+
     def get_entries_data(self):
         """Retorna dados da configuração."""
         return {
             'mode': self.get_mode(),
             'specific_attributes': self.get_specific_attributes()
         }
-    
-    def update_instructions(self, hotkeys):
-        """Atualiza o texto de instruções com os atalhos."""
-        self.instructions_label.configure(
-            text=f"💡 1. Escolha o modo | 2. Deixe o mouse sobre o item | 3. {hotkeys['start']} para iniciar"
-        )
 
 
 class SkillRow:
@@ -512,9 +302,9 @@ class SkillRow:
         
         # Botão capturar tecla
         self.capture_btn = ctk.CTkButton(
-            self.frame, text="⌨️", width=35, height=35,
+            self.frame, text="Capturar", width=80, height=35,
             command=self._capture_key,
-            fg_color="#7c3aed", hover_color="#6d28d9"
+            fg_color=THEME['button'], hover_color=THEME['button_hover'], text_color=THEME['text']
         )
         self.capture_btn.pack(side="left", padx=2)
         
@@ -545,7 +335,7 @@ class SkillRow:
         # Botão remover
         self.delete_btn = ctk.CTkButton(
             self.frame, text="✕", width=35, height=35,
-            fg_color="#dc2626", hover_color="#b91c1c",
+            fg_color="transparent", hover_color=THEME['button_hover'], text_color=THEME['muted'],
             command=lambda: on_delete(self)
         )
         self.delete_btn.pack(side="right", padx=5)
@@ -560,7 +350,7 @@ class SkillRow:
         def on_key(event):
             key = event.name
             self.key_entry.insert(0, key.upper())
-            self.capture_btn.configure(text="⌨️")
+            self.capture_btn.configure(text="Capturar")
             keyboard.unhook(hook)
         
         hook = keyboard.on_press(on_key)
@@ -597,11 +387,17 @@ class SkillSpamTab:
     """Aba de spam de skills."""
     
     def __init__(self, parent, app):
-        self.parent = parent
+        self.page = ctk.CTkFrame(parent, fg_color="transparent")
+        self.parent = ctk.CTkScrollableFrame(self.page, fg_color="transparent")
+        self.parent.pack(fill="both", expand=True, padx=6, pady=6)
         self.app = app
         self.skill_rows = []
         self.target_window = None
         self._build_ui()
+    
+    def show(self):
+        """Abre a tela."""
+        self.page.pack(fill="both", expand=True)
     
     def _build_ui(self):
         """Constrói a interface da aba."""
@@ -610,29 +406,29 @@ class SkillSpamTab:
         header_frame.pack(fill="x", padx=15, pady=(15, 10))
         
         ctk.CTkLabel(
-            header_frame, text="⚡ Spam de Skills",
-            font=(UI_CONFIG['font_family'], 14, "bold")
+            header_frame, text="Skill Spam",
+            font=(UI_CONFIG['font_family'], 18, "bold"), text_color=THEME['text']
         ).pack(side="left")
         
         # Explicação
-        info_frame = ctk.CTkFrame(self.parent, corner_radius=10, fg_color=("gray85", "gray25"))
+        info_frame = ctk.CTkFrame(self.parent, corner_radius=10, fg_color=THEME['card'])
         info_frame.pack(fill="x", padx=15, pady=(0, 15))
         
         ctk.CTkLabel(
             info_frame,
-            text="🎮 Envia teclas automaticamente para o programa selecionado.\n"
+            text="Envia teclas automaticamente para o programa selecionado.\n"
                  "Configure as teclas e intervalos, depois inicie o spam.",
             font=(UI_CONFIG['font_family'], 11),
-            text_color=("gray30", "gray70"),
+            text_color=THEME['muted'],
             justify="left"
         ).pack(padx=15, pady=15, anchor="w")
         
         # Seleção de programa
-        program_frame = ctk.CTkFrame(self.parent, corner_radius=10, fg_color=("gray90", "gray20"))
+        program_frame = ctk.CTkFrame(self.parent, corner_radius=10, fg_color=THEME['card'])
         program_frame.pack(fill="x", pady=10, padx=15)
         
         ctk.CTkLabel(
-            program_frame, text="🖥️ Programa Alvo:",
+            program_frame, text="Programa Alvo:",
             font=(UI_CONFIG['font_family'], 12, "bold")
         ).pack(side="left", padx=15, pady=15)
         
@@ -646,18 +442,18 @@ class SkillSpamTab:
         self.program_combo.set("Selecione um programa")
         
         self.refresh_btn = ctk.CTkButton(
-            program_frame, text="🔄", width=40, height=35,
+            program_frame, text="\ue72c", font=icon_font(), width=40, height=35,
             command=self._refresh_programs,
-            fg_color="#3b82f6", hover_color="#2563eb"
+            fg_color=THEME['button'], hover_color=THEME['button_hover'], text_color=THEME['text']
         )
         self.refresh_btn.pack(side="left", padx=5, pady=15)
         
         # Hotkey para iniciar/parar
-        hotkey_frame = ctk.CTkFrame(self.parent, corner_radius=10, fg_color=("gray90", "gray20"))
+        hotkey_frame = ctk.CTkFrame(self.parent, corner_radius=10, fg_color=THEME['card'])
         hotkey_frame.pack(fill="x", pady=10, padx=15)
         
         ctk.CTkLabel(
-            hotkey_frame, text="⌨️ Tecla Iniciar/Parar:",
+            hotkey_frame, text="Tecla Iniciar/Parar:",
             font=(UI_CONFIG['font_family'], 12, "bold")
         ).pack(side="left", padx=15, pady=15)
         
@@ -672,18 +468,18 @@ class SkillSpamTab:
         self.hotkey_entry.bind('<FocusOut>', lambda e: self.app.setup_global_hotkeys())
         
         self.hotkey_btn = ctk.CTkButton(
-            hotkey_frame, text="📝 Capturar",
+            hotkey_frame, text="Capturar",
             command=self._capture_hotkey,
             width=100, height=35,
-            fg_color="#7c3aed", hover_color="#6d28d9"
+            fg_color=THEME['button'], hover_color=THEME['button_hover'], text_color=THEME['text']
         )
         self.hotkey_btn.pack(side="left", padx=5, pady=15)
         
         # Status
         self.status_label = ctk.CTkLabel(
-            hotkey_frame, text="⏹️ Parado",
+            hotkey_frame, text="Parado",
             font=(UI_CONFIG['font_family'], 11, "bold"),
-            text_color="#6b7280"
+            text_color=THEME['muted']
         )
         self.status_label.pack(side="right", padx=15, pady=15)
         
@@ -692,12 +488,12 @@ class SkillSpamTab:
         skills_header.pack(fill="x", padx=15, pady=(10, 5))
         
         ctk.CTkLabel(
-            skills_header, text="🎯 Skills para Spam:",
+            skills_header, text="Skills para Spam:",
             font=(UI_CONFIG['font_family'], 12, "bold")
         ).pack(side="left")
         
         # Frame scrollável para skills
-        self.skills_frame = ctk.CTkScrollableFrame(self.parent, corner_radius=10, height=150)
+        self.skills_frame = ctk.CTkScrollableFrame(self.parent, corner_radius=10, height=150, fg_color=THEME['card'])
         self.skills_frame.pack(fill="x", padx=15, pady=(0, 10))
         
         # Adicionar primeira skill
@@ -708,27 +504,27 @@ class SkillSpamTab:
         buttons_frame.pack(fill="x", padx=15, pady=10)
         
         ctk.CTkButton(
-            buttons_frame, text="➕ Adicionar Skill",
+            buttons_frame, text="Adicionar Skill",
             command=self.add_skill_row,
             height=40, width=150,
             font=(UI_CONFIG['font_family'], 12, "bold"),
-            fg_color="#2563eb", hover_color="#1d4ed8"
+            fg_color=THEME['button'], hover_color=THEME['button_hover'], text_color=THEME['text']
         ).pack(side="left", padx=5)
         
         self.start_btn = ctk.CTkButton(
-            buttons_frame, text="▶️ INICIAR SPAM",
+            buttons_frame, text="Iniciar",
             command=lambda: self.app.toggle_skill_spam(),
             height=40, width=180,
             font=(UI_CONFIG['font_family'], 12, "bold"),
-            fg_color="#22c55e", hover_color="#16a34a"
+            fg_color=THEME['start'], hover_color=THEME['start_hover']
         )
         self.start_btn.pack(side="right", padx=5)
         
         # Instruções
         ctk.CTkLabel(
             self.parent,
-            text="💡 Teclas: a-z, 0-9, F1-F12, Insert, Delete, Home, End, PageUp/Down, Setas, Numpad | Mín: 50ms",
-            text_color="#6b7280", wraplength=600,
+            text="Teclas: a-z, 0-9, F1-F12, Insert, Delete, Home, End, PageUp/Down, Setas, Numpad | Mín: 50ms",
+            text_color=THEME['muted'], wraplength=600,
             font=(UI_CONFIG['font_family'], 10)
         ).pack(pady=(5, 15), padx=15)
         
@@ -795,7 +591,7 @@ class SkillSpamTab:
         def on_key(event):
             key = event.name
             self.hotkey_entry.insert(0, key.upper())
-            self.hotkey_btn.configure(text="📝 Capturar")
+            self.hotkey_btn.configure(text="Capturar")
             keyboard.unhook(hook)
             # Atualiza os hotkeys globais imediatamente
             self.app.root.after(100, self.app.setup_global_hotkeys)
@@ -818,23 +614,23 @@ class SkillSpamTab:
         """Atualiza o estado visual."""
         if is_running:
             self.start_btn.configure(
-                text="⏹️ PARAR SPAM",
-                fg_color="#dc2626",
-                hover_color="#b91c1c"
+                text="Parar",
+                fg_color=THEME['stop'],
+                hover_color=THEME['stop_hover']
             )
             self.status_label.configure(
-                text="▶️ Rodando...",
-                text_color="#22c55e"
+                text="Rodando...",
+                text_color=THEME['ok']
             )
         else:
             self.start_btn.configure(
-                text="▶️ INICIAR SPAM",
-                fg_color="#22c55e",
-                hover_color="#16a34a"
+                text="Iniciar",
+                fg_color=THEME['start'],
+                hover_color=THEME['start_hover']
             )
             self.status_label.configure(
-                text="⏹️ Parado",
-                text_color="#6b7280"
+                text="Parado",
+                text_color=THEME['muted']
             )
     
     def load_data(self, data):

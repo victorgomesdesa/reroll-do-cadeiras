@@ -1,7 +1,7 @@
 """Modelo comum para leituras de itens e modificadores de dungeon."""
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from src.config import DUNGEON_NAME_ONLY, LEGACY_ITEM_CORRECTIONS, OCR_CORRECTIONS, SPECIAL_ATTRIBUTES
@@ -149,7 +149,7 @@ class Criteria:
                 raise ValueError("A dungeon tem apenas seis slots. Ajuste o mínimo ou os obrigatórios.")
         return cls(rules, count)
 
-    def check(self, attributes):
+    def _match(self, attributes):
         """Associa cada linha a um atributo distinto, priorizando os obrigatórios."""
         assigned = {}
 
@@ -164,7 +164,28 @@ class Criteria:
             return False
 
         for index in sorted(range(len(self.rules)), key=lambda i: not self.rules[i].required):
-            if not assign(index, set()) and self.rules[index].required:
-                return False, f"Falta o requisito obrigatório de {self.rules[index].name}"
+            assign(index, set())
+        return assigned
+
+    def check(self, attributes):
+        assigned = self._match(attributes)
+        for index, rule in enumerate(self.rules):
+            if rule.required and index not in assigned.values():
+                return False, f"Falta o requisito obrigatório de {rule.name}"
         hits = ", ".join(str(attributes[i]) for i in assigned)
         return len(assigned) >= self.count, f"{len(assigned)}/{len(self.rules)} (mínimo {self.count})  {hits}"
+
+    def compare(self, attributes):
+        """Para cada linha: (regra, posição do atributo ou None, atende). Só para mostrar na tela."""
+        found = {rule: index for index, rule in self._match(attributes).items()}
+        used = set(found.values())
+        result = []
+        for index, rule in enumerate(self.rules):
+            near = found.get(index)
+            if near is None and rule.name:
+                by_name = replace(rule, minimum=None, tier=None)
+                near = next((i for i, attr in enumerate(attributes)
+                             if i not in used and by_name.matches(attr)), None)
+                used.add(near)
+            result.append((rule, near, index in found))
+        return result

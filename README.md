@@ -16,10 +16,11 @@ Se o ambiente já estiver preparado, basta a última linha. Para OCR, use Tesser
 
 ## Primeiro teste sem gastar recursos
 
-1. Escolha a aba e deixe a leitura em **Automático**. No jogo, deixe o mouse sobre o item ou abra o Dungeon Master.
-2. O programa procura a caixa na janela do VisionOT, em qualquer monitor. Deixe a janela visível e só um item aberto. Se a caixa não for encontrada, pressione **F1** e arraste para marcar a área; a leitura passa para **Área manual**. Itens e dungeons têm áreas independentes.
-3. Volte ao jogo e pressione **F3**. Confira a leitura e o resultado das regras. O teste não clica. Se faltar uma linha, não use F5.
+1. Escolha **Item** ou **Dungeon** no menu e deixe a leitura em **Automático**. No jogo, deixe o mouse sobre o item ou abra o Dungeon Master.
+2. O programa procura a caixa na janela do VisionOT, em qualquer monitor. Deixe a janela visível e só um item aberto. Se a caixa não for encontrada, pressione **F1** e arraste para marcar a área; a leitura passa para **Área manual**. Essa opção fica em **Ajustes**. Itens e dungeons têm áreas independentes.
+3. Volte ao jogo e pressione **F3**. O painel mostra a leitura e o que atende ao alvo. O teste não clica. Se faltar uma linha, não use F5.
 4. Configure o intervalo e o limite de rerolls. Com o VisionOT em primeiro plano, use **F5** para iniciar e **F6** para parar. Os atalhos são remapeáveis. As regras são fixadas no início de cada execução.
+5. Ao iniciar, a janela é minimizada e um painel pequeno aparece no canto do jogo mais distante do mouse, com o contador, os alvos e o motivo da parada. Ele não tira o foco do jogo. Arraste-o pela faixa de cima se precisar; ele não deve cobrir o item.
 
 O programa avalia o estado inicial e o resultado do último clique permitido. Depois de cada clique, espera o roll mudar e exige duas leituras iguais antes de decidir. Se nada mudar em 3 segundos, para sem clicar de novo. O intervalo configurado é a espera antes da primeira leitura. Falhas de leitura detectadas interrompem o ciclo. O OCR pode confundir um nome, número ou tier mesmo em uma leitura aparentemente completa.
 
@@ -29,16 +30,16 @@ No modo Automático, só o quadro **Modifiers** é lido. Na área manual, seleci
 
 O campo de nome sugere atributos enquanto você digita. Um nome fora da lista pede confirmação antes de iniciar. Nomes novos lidos no jogo entram na lista.
 
-- **Valores Específicos** exige o mínimo de cada linha. Para Health de pelo menos 800 em T4, digite `Health`, `800` e `4`. Para percentuais, use o nome da tela e o sufixo % no valor, como `Health Regen` e `32%`. O nome `Health Percent` continua aceitando o mínimo `32` de presets antigos.
-- **Busca de Atributos** permite deixar o mínimo ou tier vazios. Para combinar T4 Health e T6 Health Percent, adicione duas linhas e use Todos. Uma linha lida só pode atender a um requisito por vez.
+- **Valores** exige o mínimo de cada linha. Para Health de pelo menos 800 em T4, digite `Health`, `800` e `4`. Para percentuais, use o nome da tela e o sufixo % no valor, como `Health Regen` e `32%`. O nome `Health Percent` continua aceitando o mínimo `32` de presets antigos.
+- **Atributos** permite deixar o mínimo ou tier vazios. Para combinar T4 Health e T6 Health Percent, adicione duas linhas e use Todos. Uma linha lida só pode atender a um requisito por vez.
 - **Tier** pode ser "ou melhor" (T6 aceita T6, T7 e acima) ou "exato". Linhas novas começam em "ou melhor"; presets antigos abrem como "exato".
-- **Buscar T7** aceita qualquer T7 ou um dos nomes exatos separados por vírgulas. Uma leitura sem nenhum tier interrompe buscas que exigem tiers.
+- **T7** aceita qualquer T7 ou um dos nomes exatos separados por vírgulas. Uma leitura sem nenhum tier interrompe buscas que exigem tiers.
 
 ### Dungeons
 
 No Dungeon Master, escolha a dungeon e adicione os seis mods. Na área manual, selecione com F1 a coluna central inteira, desde MODIFIERS até abaixo de **Reroll Mods**, incluindo as bordas laterais dos slots. Cadastre os nomes como aparecem na tela, sem T3, valor ou Stat Multiplier. Maiúsculas e espaços repetidos são ignorados.
 
-Para aceitar Boss Life e pelo menos um entre Dodge Chance e Spell Avoid, adicione os três nomes, marque Boss Life como obrigatório e escolha Mínimo 2. Em Todos, cada nome precisa aparecer. A lista de candidatos pode ter mais de seis nomes no modo Mínimo.
+Para aceitar Boss Life e pelo menos um entre Dodge Chance e Spell Avoid, adicione os três nomes, marque Boss Life como obrigatório e escolha Pelo menos 2. Em Todos, cada nome precisa aparecer. A lista de candidatos pode ter mais de seis nomes no modo Pelo menos.
 
 Cada clique em Reroll Mods troca os seis juntos e pode consumir recursos. O leitor valida a legenda, a posição e seis linhas completas. Golden Realm, Abyss Realm, Iced Realm, Tar Realm, Thunder Realm e Boss Clone podem aparecer apenas pelo nome. O Stat Multiplier não conta como mod nem como valor do mod especial. Os demais mods exigem tier e valor. Se os seis resultados permanecerem idênticos por 3 segundos, o ciclo para. Não há clique em Max Mods ou Enter Dungeon. O fluxo antigo de chave, Orb e mochila foi retirado da aplicação modular. Os presets antigos de chaves ficam separados dos novos presets de dungeon.
 

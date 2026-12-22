@@ -10,11 +10,14 @@ import time
 import threading
 import keyboard
 import os
-import sys
+import win32api
+import win32con
+import win32gui
+import winsound
 
 from src.config import (
-    APP_VERSION, AUTO, COLORS, DEFAULT_HOTKEYS, DEFAULT_SETTINGS, MANUAL,
-    UI_CONFIG, capture_source, get_icon_path
+    APP_VERSION, AUTO, DEFAULT_HOTKEYS, DEFAULT_SETTINGS, MANUAL,
+    THEME, UI_CONFIG, capture_source, get_icon_path
 )
 from src.catalog import DUNGEON_NAMES, ITEM_NAMES, new_names, unknown_names
 from src.presets import PresetManager, ConfigManager
@@ -25,13 +28,27 @@ from src.automation import AutomationEngine
 from src.updater import AutoUpdater
 from src.window import find_game
 from src.ui.tabs import ValuesTab, SearchTab, DungeonTab, T7Tab, SkillSpamTab
-from src.ui.components import LogWindow, StatusBar
+from src.ui.components import (
+    LogWindow, button, entry, font, icon_font, label, option_menu
+)
+from src.ui.panel import MAX_ROWS, Panel
 from src.ui.dialogs import HotkeySettingsDialog, NewPresetDialog, UpdateDialog, UpdateProgressDialog
 
 
 # Configurar CustomTkinter
 ctk.set_appearance_mode(UI_CONFIG['appearance_mode'])
 ctk.set_default_color_theme(UI_CONFIG['color_theme'])
+
+
+PAGES = ("values", "attributes", "t7", "dungeon", "skill")  # a ordem é a do active_tab salvo
+
+
+def tier_text(attr):
+    return "" if attr.tier is None else f"T{attr.tier}"
+
+
+def value_text(attr):
+    return "" if attr.value is None else f"{attr.value:+f}" + ("%" if attr.percent else "")
 
 
 class GameAutomation:
@@ -57,7 +74,6 @@ class GameAutomation:
         self.is_running = False
         self.region = None
         self.hotkeys = DEFAULT_HOTKEYS.copy()
-        self.colors = COLORS
         
         self.regions = {}
         self.json_path = ""
@@ -80,6 +96,7 @@ class GameAutomation:
         
         # Construir UI
         self._setup_ui()
+        self.panel = Panel(self.root, self._panel_area, self.stop_automation, self.open_window, self.save_config)
         
         # Carregar configurações
         self.load_config()
@@ -97,7 +114,13 @@ class GameAutomation:
     def _setup_window(self):
         """Configura a janela principal."""
         self.root.title(UI_CONFIG['window_title'])
-        self.root.geometry(UI_CONFIG['window_size'])
+        self.root.configure(fg_color=THEME['window'])
+        scale = self.root._get_window_scaling()
+        width, height = UI_CONFIG['window_size']
+        # Cabe também em telas menores ou com escala maior do Windows.
+        width = min(width, int(self.root.winfo_screenwidth() / scale) - 40)
+        height = min(height, int(self.root.winfo_screenheight() / scale) - 90)
+        self.root.geometry(f"{width}x{height}")
         self.root.minsize(*UI_CONFIG['window_min_size'])
         
         # Ícone
@@ -109,254 +132,142 @@ class GameAutomation:
             pass
     
     def _setup_ui(self):
-        """Constrói a interface do usuário."""
-        # Grid responsivo
-        self.root.grid_columnconfigure(0, weight=1)
+        """Constrói a interface: menu lateral, telas e barra de baixo."""
+        self.root.grid_columnconfigure(1, weight=1)
         self.root.grid_rowconfigure(0, weight=1)
+        self._build_menu()
+        self.content = ctk.CTkFrame(self.root, fg_color="transparent", corner_radius=0)
+        self.content.grid(row=0, column=1, sticky="nsew")
+        self._build_bar()
         
-        # Container principal scrollável
-        main_container = ctk.CTkScrollableFrame(self.root, fg_color="transparent")
-        main_container.grid(row=0, column=0, sticky="nsew", padx=20, pady=20)
-        main_container.grid_columnconfigure(0, weight=1)
-        
-        self._build_header(main_container)
-        self._build_tabs(main_container)
-        self._build_controls(main_container)
-        self._build_footer(main_container)
-        
-        # Hotkeys serão configurados após load_config()
+        self.tab_values = ValuesTab(self.content, self)
+        self.tab_search = SearchTab(self.content, self)
+        self.tab_t7 = T7Tab(self.content, self)
+        self.tab_dungeon = DungeonTab(self.content, self)
+        self.tab_skill_spam = SkillSpamTab(self.content, self)
+        self.tabs = dict(zip(PAGES, (self.tab_values, self.tab_search, self.tab_t7,
+                                     self.tab_dungeon, self.tab_skill_spam)))
+        self._build_settings()
+        self.mode = PAGES[0]
+        self.item_mode = PAGES[0]
+        self.show_page(self.mode)
+        self._update_hotkey_labels()
+        for event in ("<KeyRelease>", "<ButtonRelease-1>"):
+            self.root.bind(event, lambda _: self.root.after_idle(self.refresh_ready), add="+")
     
-    def _build_header(self, parent):
-        """Constrói o cabeçalho."""
-        header_frame = ctk.CTkFrame(parent, fg_color="transparent")
-        header_frame.grid(row=0, column=0, sticky="ew", pady=(0, 15))
-        header_frame.grid_columnconfigure(1, weight=1)
-        
-        # Título
-        ctk.CTkLabel(
-            header_frame, text="⚡ Reroll do Cadeiras",
-            font=(UI_CONFIG['font_family'], 24, "bold")
-        ).grid(row=0, column=0, sticky="w")
-        
-        # Créditos
-        ctk.CTkLabel(
-            header_frame, text="por Victor Gomes de Sá",
-            font=(UI_CONFIG['font_family'], 10),
-            text_color="gray60"
-        ).grid(row=1, column=0, sticky="w", pady=(0, 5))
-        
-        # Botão de configurações
-        self.settings_btn = ctk.CTkButton(
-            header_frame, text="⚙",
-            command=self._open_hotkeys_settings,
-            width=45, height=45,
-            font=(UI_CONFIG['font_family'], 24),
-            fg_color="transparent", hover_color="gray30",
-            corner_radius=10
-        )
-        self.settings_btn.grid(row=0, column=2, rowspan=2, sticky="ne", padx=(10, 0))
+    def _build_menu(self):
+        """Constrói o menu lateral."""
+        menu = ctk.CTkFrame(self.root, width=190, fg_color=THEME['side'], corner_radius=0)
+        menu.grid(row=0, column=0, rowspan=2, sticky="ns")
+        menu.pack_propagate(False)
+        label(menu, "Reroll do Cadeiras", 15, bold=True, anchor="w").pack(fill="x", padx=18, pady=(18, 0))
+        label(menu, "por Victor Gomes de Sá", 11, color='muted', anchor="w").pack(fill="x", padx=18, pady=(0, 14))
+        self.menu_items = {}
+        for name, icon, text in (("item", "\ue8a9", "Item"), ("dungeon", "\ue80f", "Dungeon"),
+                                 ("skill", "\ue945", "Skill Spam"), ("settings", "\ue713", "Ajustes")):
+            row = ctk.CTkFrame(menu, fg_color="transparent", corner_radius=8, height=42, cursor="hand2")
+            if name == "settings":
+                label(menu, f"v{APP_VERSION}", 12, color='muted', anchor="w").pack(
+                    side="bottom", fill="x", padx=24, pady=(2, 12))
+                row.pack(side="bottom", fill="x", padx=10)
+            else:
+                row.pack(fill="x", padx=10, pady=2)
+            row.pack_propagate(False)
+            picture = ctk.CTkLabel(row, text=icon, font=icon_font(15), text_color=THEME['muted'], width=24)
+            picture.pack(side="left", padx=(12, 8))
+            text_label = label(row, text, 14, color='muted')
+            text_label.pack(side="left")
+            for widget in (row, picture, text_label):
+                widget.bind("<Button-1>", lambda _, name=name: self.show_page(self.item_mode if name == "item" else name))
+            self.menu_items[name] = row, picture, text_label
     
-    def _build_tabs(self, parent):
-        """Constrói as abas."""
-        self.tabview = ctk.CTkTabview(
-            parent, command=self._show_region,
-            corner_radius=10,
-            segmented_button_fg_color=("gray85", "gray25"),
-            segmented_button_selected_color=("#3b82f6", "#2563eb"),
-            segmented_button_selected_hover_color=("#2563eb", "#1d4ed8"),
-            segmented_button_unselected_color=("gray85", "gray25"),
-            segmented_button_unselected_hover_color=("gray75", "gray35")
-        )
-        self.tabview.grid(row=1, column=0, sticky="nsew", pady=(0, 15))
-        
-        # Aumentar tamanho das abas
-        self.tabview._segmented_button.configure(font=(UI_CONFIG['font_family'], 12, "bold"))
-        
-        # Criar abas
-        self.tabview.add("🎯 Valores Específicos")
-        self.tabview.add("🔍 Busca de Atributos")
-        self.tabview.add("⭐ Buscar T7")
-        self.tabview.add("🏰 Dungeons")
-        self.tabview.add("⚡ Skill Spam")
-        
-        # Instanciar abas
-        self.tab_values = ValuesTab(self.tabview.tab("🎯 Valores Específicos"), self)
-        self.tab_search = SearchTab(self.tabview.tab("🔍 Busca de Atributos"), self)
-        self.tab_t7 = T7Tab(self.tabview.tab("⭐ Buscar T7"), self)
-        self.tab_dungeon = DungeonTab(self.tabview.tab("🏰 Dungeons"), self)
-        self.tab_skill_spam = SkillSpamTab(self.tabview.tab("⚡ Skill Spam"), self)
+    def _build_bar(self):
+        """Constrói a barra de baixo, sempre visível em Item e Dungeon."""
+        self.bar = ctk.CTkFrame(self.root, fg_color=THEME['side'], corner_radius=0)
+        self.bar.grid(row=1, column=1, sticky="ew")
+        self.start_button = button(self.bar, "Iniciar", self._start_or_stop, width=150, height=44,
+                                   font=font(14, True), text_color="white",
+                                   fg_color=THEME['start'], hover_color=THEME['start_hover'])
+        self.start_button.pack(side="right", padx=(12, 22), pady=12)
+        entry(self.bar, textvariable=self.max_attempts_var, width=76, justify="center").pack(side="right")
+        label(self.bar, "Máximo de rolls", color='muted').pack(side="right", padx=8)
+        texts = ctk.CTkFrame(self.bar, fg_color="transparent")
+        texts.pack(side="left", fill="x", expand=True, padx=(22, 0), pady=8)
+        self.status_label = label(texts, "", 14, bold=True, anchor="w")
+        self.status_label.pack(fill="x")
+        self.hint_label = label(texts, "", 12, color='muted', anchor="w")
+        self.hint_label.pack(fill="x")
     
-    def _build_controls(self, parent):
-        """Constrói os controles inferiores."""
-        controls_card = ctk.CTkFrame(parent, corner_radius=15, border_width=2)
-        controls_card.grid(row=2, column=0, sticky="ew", pady=(20, 0))
-        controls_card.grid_columnconfigure(0, weight=1)
+    def _build_settings(self):
+        """Constrói a tela de Ajustes."""
+        self.settings_page = ctk.CTkFrame(self.content, fg_color="transparent")
+        label(self.settings_page, "Ajustes", 18, bold=True, anchor="w").pack(fill="x", padx=22, pady=(18, 10))
+        body = ctk.CTkScrollableFrame(self.settings_page, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=(14, 6), pady=(0, 6))
         
-        self._build_region_section(controls_card)
-        self._build_settings_section(controls_card)
-        self._build_buttons_section(controls_card)
+        def section(title, help_text=""):
+            card = ctk.CTkFrame(body, fg_color=THEME['card'], corner_radius=9)
+            card.pack(fill="x", pady=(0, 10), padx=4)
+            label(card, title, 14, bold=True, anchor="w").pack(fill="x", padx=16, pady=(10, 0))
+            if help_text:
+                label(card, help_text, 12, color='muted', anchor="w", justify="left").pack(fill="x", padx=16)
+            row = ctk.CTkFrame(card, fg_color="transparent")
+            row.pack(fill="x", padx=16, pady=(6, 12))
+            return row
         
-        self.controls_card = controls_card
-    
-    def _build_region_section(self, parent):
-        """Constrói a seção de região de captura."""
-        region_container = ctk.CTkFrame(parent, fg_color="transparent")
-        region_container.grid(row=0, column=0, sticky="ew", padx=20, pady=15)
-        region_container.grid_columnconfigure(0, weight=1)
+        row = section("Leitura", "Use a área manual só se o item não for encontrado no Automático.")
+        self.source = option_menu(row, values=[AUTO, MANUAL, "JSON"], command=self._change_source, width=140)
+        self.source.pack(side="left", padx=(0, 8))
+        self.btn_region = button(row, "", self.select_region_visual)
+        self.btn_region.pack(side="left")
+        self.region_label = label(row, "", 12, color='muted')
+        self.region_label.pack(side="left", padx=12)
         
-        ctk.CTkLabel(
-            region_container, text="📍 Leitura",
-            font=(UI_CONFIG['font_family'], 14, "bold")
-        ).grid(row=0, column=0, sticky="w", pady=(0, 10))
+        row = section("Tempos", "Espera depois de cada roll e duração do clique.")
+        for text, variable, unit in (("Espera", self.delay_var, "s"), ("Clique", self.click_delay_var, "ms")):
+            label(row, text).pack(side="left", padx=(0, 8))
+            entry(row, textvariable=variable, width=70, justify="center").pack(side="left")
+            label(row, unit, color='muted').pack(side="left", padx=(6, 24))
         
-        buttons_row = ctk.CTkFrame(region_container, fg_color="transparent")
-        buttons_row.grid(row=1, column=0, sticky="ew")
+        row = section("Atalhos")
+        self.hotkeys_label = label(row, "", color='muted')
+        self.hotkeys_label.pack(side="left")
+        button(row, "Mudar atalhos", self._open_hotkeys_settings).pack(side="right")
         
-        self.btn_region = ctk.CTkButton(
-            buttons_row, text=f"🎯 Marcar Área Manual ({self.hotkeys['region']})",
-            command=self.select_region_visual, height=35
-        )
-        self.btn_region.pack(side="left", padx=(0, 10))
+        row = section("Log detalhado", "Mostra tudo o que foi lido. Abra antes de iniciar os rolls.")
+        button(row, "Abrir log", self.log_window.open).pack(side="left")
         
-        self.btn_test = ctk.CTkButton(
-            buttons_row, text=f"🔍 Testar Captura ({self.hotkeys['test']})",
-            command=self.test_capture_detailed, height=35,
-            fg_color="gray40"
-        )
-        self.btn_test.pack(side="left")
-        self.source = ctk.CTkOptionMenu(
-            buttons_row, values=[AUTO, MANUAL, "JSON"], command=self._change_source, width=130
-        )
-        self.source.pack(side="left", padx=12)
-        
-        self.region_label = ctk.CTkLabel(
-            region_container, text="● Região não configurada",
-            text_color="#f59e0b"
-        )
-        self.region_label.grid(row=2, column=0, sticky="w", pady=(10, 0))
-        
-        # Separador
-        ctk.CTkFrame(parent, height=2, fg_color="gray30").grid(
-            row=1, column=0, sticky="ew", padx=20, pady=10
-        )
-    
-    def _build_settings_section(self, parent):
-        """Constrói a seção de configurações."""
-        config_container = ctk.CTkFrame(parent, fg_color="transparent")
-        config_container.grid(row=2, column=0, sticky="ew", padx=20, pady=15)
-        
-        ctk.CTkLabel(
-            config_container, text="⚙️ Configurações",
-            font=(UI_CONFIG['font_family'], 14, "bold")
-        ).grid(row=0, column=0, columnspan=6, sticky="w", pady=(0, 10))
-        
-        settings_row = ctk.CTkFrame(config_container, fg_color="transparent")
-        settings_row.grid(row=1, column=0, sticky="w")
-        
-        # Delay
-        ctk.CTkLabel(settings_row, text="Delay (s):").pack(side="left", padx=(0, 5))
-        ctk.CTkEntry(
-            settings_row, textvariable=self.delay_var,
-            width=70, placeholder_text="0.1"
-        ).pack(side="left", padx=(0, 20))
-        
-        # Click delay
-        ctk.CTkLabel(settings_row, text="Click (ms):").pack(side="left", padx=(0, 5))
-        ctk.CTkEntry(
-            settings_row, textvariable=self.click_delay_var,
-            width=70, placeholder_text="20"
-        ).pack(side="left", padx=(0, 20))
-        
-        # Max tentativas
-        ctk.CTkLabel(settings_row, text="Max:").pack(side="left", padx=(0, 5))
-        ctk.CTkEntry(
-            settings_row, textvariable=self.max_attempts_var,
-            width=80, placeholder_text="1000"
-        ).pack(side="left")
-        
-        # Separador
-        ctk.CTkFrame(parent, height=2, fg_color="gray30").grid(
-            row=3, column=0, sticky="ew", padx=20, pady=10
-        )
-    
-    def _build_buttons_section(self, parent):
-        """Constrói a seção de botões de controle."""
-        control_container = ctk.CTkFrame(parent, fg_color="transparent")
-        control_container.grid(row=4, column=0, sticky="ew", padx=20, pady=15)
-        control_container.grid_columnconfigure(0, weight=1)
-        
-        buttons_control = ctk.CTkFrame(control_container, fg_color="transparent")
-        buttons_control.grid(row=0, column=0)
-        
-        self.start_button = ctk.CTkButton(
-            buttons_control, text=f"▶ INICIAR ({self.hotkeys['start']})",
-            command=self.start_automation,
-            width=180, height=45,
-            font=(UI_CONFIG['font_family'], 13, "bold"),
-            fg_color="#047857", hover_color="#065f46",
-            text_color="white"
-        )
-        self.start_button.pack(side="left", padx=5)
-        
-        self.stop_button = ctk.CTkButton(
-            buttons_control, text=f"⬛ PARAR ({self.hotkeys['stop']})",
-            command=self.stop_automation,
-            width=180, height=45,
-            font=(UI_CONFIG['font_family'], 13, "bold"),
-            fg_color="#b91c1c", hover_color="#991b1b",
-            text_color="white",
-            state="disabled"
-        )
-        self.stop_button.pack(side="left", padx=5)
-        
-        ctk.CTkButton(
-            buttons_control, text="📊 Log Detalhado",
-            command=self.log_window.open,
-            width=150, height=45,
-            font=(UI_CONFIG['font_family'], 13, "bold"),
-            fg_color="#4b5563", hover_color="#374151",
-            text_color="white"
-        ).pack(side="left", padx=5)
-        
-        # Status
-        self.status_label = ctk.CTkLabel(
-            control_container, text="● Aguardando configuração...",
-            font=(UI_CONFIG['font_family'], 10),
-            text_color="gray60"
-        )
-        self.status_label.grid(row=1, column=0, pady=(10, 0))
-    
-    def _build_footer(self, parent):
-        """Constrói o rodapé."""
-        footer_frame = ctk.CTkFrame(parent, fg_color="transparent")
-        footer_frame.grid(row=3, column=0, sticky="ew", pady=(15, 0))
-        footer_frame.grid_columnconfigure(1, weight=1)
-        
-        # Toggle de tema
-        theme_switch = ctk.CTkSwitch(
-            footer_frame, text="🌙 Modo Dark",
-            command=self._toggle_theme,
-            font=(UI_CONFIG['font_family'], 11)
-        )
-        theme_switch.grid(row=0, column=0, sticky="w")
+        row = section("Aparência")
+        theme_switch = ctk.CTkSwitch(row, text="Tema escuro", command=self._toggle_theme, font=font(),
+                                     text_color=THEME['text'])
+        theme_switch.pack(side="left")
         theme_switch.select()
         
-        # Versão e atualização
-        version_frame = ctk.CTkFrame(footer_frame, fg_color="transparent")
-        version_frame.grid(row=0, column=2, sticky="e")
-        
-        ctk.CTkLabel(
-            version_frame, text=f"v{APP_VERSION}",
-            font=(UI_CONFIG['font_family'], 10), text_color="gray50"
-        ).pack(side="left", padx=(0, 10))
-        
-        ctk.CTkButton(
-            version_frame, text="🔄 Verificar Atualizações",
-            command=self._check_updates_manual,
-            width=160, height=28,
-            font=(UI_CONFIG['font_family'], 10),
-            fg_color="gray30", hover_color="gray40"
-        ).pack(side="left")
+        row = section(f"Versão {APP_VERSION}")
+        button(row, "Verificar atualizações", self._check_updates_manual).pack(side="left")
+    
+    def show_page(self, name):
+        """Troca de tela. Em Ajustes, os atalhos continuam valendo para a última tela usada."""
+        for tab in self.tabs.values():
+            tab.page.pack_forget()
+        self.settings_page.pack_forget()
+        if name == "settings":
+            self.settings_page.pack(fill="both", expand=True)
+        else:
+            self.mode = name
+            self.tabs[name].show()
+        if name in PAGES[:3]:
+            self.item_mode = name
+        chosen = "item" if name in PAGES[:3] else name
+        for item, (row, *texts) in self.menu_items.items():
+            row.configure(fg_color=THEME['selected'] if item == chosen else "transparent")
+            for widget in texts:
+                widget.configure(text_color=THEME['text' if item == chosen else 'muted'])
+        if name in ("skill", "settings"):
+            self.bar.grid_remove()
+        else:
+            self.bar.grid()
+        self._show_region()
     
     def _setup_local_hotkeys(self, enabled):
         """Configura atalhos locais da janela."""
@@ -429,6 +340,7 @@ class GameAutomation:
             messagebox.showwarning("Área manual", str(exc))
             return
         self.log("📸 Capturando tela...")
+        self.panel.hide()
         
         self.root.iconify()
         self.root.update()
@@ -525,10 +437,7 @@ class GameAutomation:
                 
                 width = right - left
                 height = bottom - top
-                self.region_label.configure(
-                    text=f"✓ Região: {left},{top} → {right},{bottom} ({width}x{height}px)",
-                    text_color="#10b981"
-                )
+                self._show_region()
                 
                 self.log(f"✓ Região selecionada: {width}x{height}px")
                 self.save_config()
@@ -547,12 +456,7 @@ class GameAutomation:
         overlay.focus_force()
     
     def _mode(self):
-        return {
-            "🎯 Valores Específicos": ("values", self.tab_values),
-            "🔍 Busca de Atributos": ("attributes", self.tab_search),
-            "⭐ Buscar T7": ("t7", self.tab_t7),
-            "🏰 Dungeons": ("dungeon", self.tab_dungeon),
-        }.get(self.tabview.get(), (None, None))
+        return (None, None) if self.mode == "skill" else (self.mode, self.tabs[self.mode])
 
     def _change_source(self, value):
         if value == "JSON":
@@ -564,19 +468,33 @@ class GameAutomation:
         self._show_region()
 
     def _show_region(self):
-        mode, _ = self._mode()
-        self.region = self.regions.get("dungeon" if mode == "dungeon" else "item")
+        kind = "dungeon" if self.mode == "dungeon" else "item"
+        self.region = self.regions.get(kind)
         if self.source.get() == "JSON":
-            label = f"JSON • {self.json_path}"
+            text = f"JSON • {self.json_path}"
         elif self.source.get() == AUTO:
-            label = ("Automático • abra o Dungeon Master com os seis mods visíveis" if mode == "dungeon"
-                     else "Automático • deixe o mouse sobre o item, em qualquer monitor")
+            text = "Encontra a caixa sozinho, em qualquer monitor"
         elif self.region:
             x, y, right, bottom = self.region
-            label = f"Região de {'dungeon' if mode == 'dungeon' else 'item'} • {right-x}×{bottom-y} px"
+            text = f"Área de {kind} • {right-x}×{bottom-y} px"
         else:
-            label = "Marque a área com " + self.hotkeys["region"]
-        self.region_label.configure(text=label)
+            text = f"Falta marcar a área de {kind}"
+        self.region_label.configure(text=text)
+        self.refresh_ready()
+
+    def refresh_ready(self):
+        """Diz na barra de baixo se já dá para iniciar."""
+        mode, tab = self._mode()
+        if not mode or self.is_running:
+            return
+        place = "Abra o Dungeon Master" if mode == "dungeon" else "Deixe o mouse sobre o item"
+        try:
+            Criteria.from_tab(mode, tab)
+            self._reader(mode)
+        except ValueError as exc:
+            self.update_status("Falta configurar", "warning", str(exc))
+        else:
+            self.update_status("Pronto para iniciar", "success", f"{place} e aperte {self.hotkeys['start']} no jogo.")
 
     def _reader(self, mode):
         dungeon = mode == "dungeon"
@@ -596,35 +514,91 @@ class GameAutomation:
         mode, tab = self._mode()
         if not mode:
             return
+        self.panel.hide()  # não pode aparecer na captura
+        self.root.update_idletasks()
+        time.sleep(0.05)
+        rows, note, kind = [], "", "warning"
         try:
             reading = self._reader(mode).read()
-            lines = []
-            if reading.implicits:
-                lines.extend(["Implicits (fora da busca)", *map(str, reading.implicits), ""])
-            lines.extend(["Modifiers", *map(str, reading.modifiers)])
-            if reading.button:
-                lines.append(f"Reroll Mods em {reading.button}")
             if reading.text:
                 self.log_to_detail(reading.text)
-            try:
-                reading.validate(mode == "dungeon", mode == "t7")
-                criteria = Criteria.from_tab(mode, tab)
-                if any(rule.tier is not None for rule in criteria.rules):
-                    reading.validate(False, True)
-                found, reason = criteria.check(reading.modifiers)
-                lines.extend(["", ("Alvo atingido" if found else "Alvo pendente") + " • " + reason])
-            except ValueError as exc:
-                lines.extend(["", str(exc)])
-                if not reading.modifiers:
-                    lines.append(reading.text[:300])
-            if mode == "t7":
-                n = sum(a.tier == 7 for a in reading.modifiers)
-                self.tab_t7.test_result_label.configure(text=f"{n} atributo(s) T7")
-            summary = "\n".join(lines)
-            self.log_to_detail(summary)
-            messagebox.showinfo("Teste sem cliques", summary)
+            rows = self._card_rows(reading.modifiers, None)
+            reading.validate(mode == "dungeon", mode == "t7")
+            criteria = Criteria.from_tab(mode, tab)
+            if any(rule.tier is not None for rule in criteria.rules):
+                reading.validate(False, True)
+            rows = self._card_rows(reading.modifiers, criteria)
+            found, reason = criteria.check(reading.modifiers)
+            note, kind = ("Este já atende ao alvo.", "ok") if found else ("Ainda não atende ao alvo.", "")
+            self.log_to_detail(reason)
         except Exception as exc:
-            messagebox.showerror("Erro de leitura", str(exc))
+            note = str(exc)
+        self.log_to_detail(" • ".join(" ".join(row[:3]) for row in rows) or note)
+        tab.card.show(rows, note, {"ok": 'ok', "warning": 'warning', "": 'muted'}[kind])
+        if not self._has_focus():
+            self.panel.message("Teste sem cliques", kind,
+                               [(name, f"{value} {tier}".strip(), state) for name, value, tier, state in rows], note)
+
+    @staticmethod
+    def _card_rows(modifiers, criteria):
+        """Linhas da última leitura. Sem critérios válidos, nenhuma linha é julgada."""
+        states = {near: "ok" if ok else "bad" for _, near, ok in criteria.compare(modifiers)} if criteria else {}
+        return [(attr.key.title(), value_text(attr), tier_text(attr), states.get(index, ""))
+                for index, attr in enumerate(modifiers)]
+
+    def show_progress(self, mode, modifiers, criteria, attempts, limit):
+        """Atualiza a última leitura e o painel durante os rolls."""
+        self.tabs[mode].card.show(self._card_rows(modifiers, criteria))
+        rows = []
+        for rule, near, ok in criteria.compare(modifiers):
+            attr = None if near is None else modifiers[near]
+            value = "não saiu" if attr is None else f"{value_text(attr)} {tier_text(attr)}".strip()
+            rows.append((rule.name.title() or "Qualquer T7", value, "ok" if ok else "bad"))
+        met = sum(state == "ok" for *_, state in rows)
+        note = f"{met} de {criteria.count} necessários" if criteria.count < len(rows) else ""
+        if len(rows) > MAX_ROWS:  # os que saíram não podem ficar escondidos
+            rows.sort(key=lambda row: row[2] != "ok")
+        self.panel.progress(attempts, limit, rows, note)
+
+    def finish(self, success, message):
+        """Fim dos rolls sem o jogador ter pedido."""
+        self.stop_automation()
+        self.log(message)
+        self.log_to_detail(message, "success" if success else "warning")
+        if success:
+            self.panel.finish("Encontrado", "ok", message)
+        else:
+            again = "abra o Dungeon Master" if self.mode == "dungeon" else "deixe o mouse sobre o item"
+            self.panel.finish("Parou", "warning",
+                              f"{message}\n\nPara recomeçar, {again} e aperte {self.hotkeys['start']}.")
+        winsound.MessageBeep(winsound.MB_ICONASTERISK if success else winsound.MB_ICONEXCLAMATION)
+
+    def _has_focus(self):
+        return win32gui.GetForegroundWindow() == win32gui.GetAncestor(self.root.winfo_id(), win32con.GA_ROOT)
+
+    def _panel_area(self):
+        """Janela do jogo ou, sem ela, o monitor onde está o mouse."""
+        try:
+            return find_game()
+        except ValueError:
+            monitor = win32api.MonitorFromPoint(win32api.GetCursorPos(), win32con.MONITOR_DEFAULTTONEAREST)
+            return win32api.GetMonitorInfo(monitor)["Work"]
+
+    def _alert(self, title, message):
+        """Aviso na janela do app ou, se o jogador está no jogo, no painel."""
+        self.update_status("Verifique antes de iniciar", "warning", message.splitlines()[0])
+        if self._has_focus():
+            messagebox.showwarning(title, message)
+        else:
+            self.panel.message(title, "warning", [], message)
+
+    def open_window(self):
+        """Traz de volta a janela principal."""
+        if not self.is_running:
+            self.panel.hide()
+        self.root.deiconify()
+        self.root.lift()
+        self.root.focus_force()
 
     def learn(self, mode, modifiers):
         """Acrescenta à lista os nomes novos de uma leitura válida."""
@@ -645,9 +619,11 @@ class GameAutomation:
             return True
         lines = [f"{name} não está na lista." + (f" Você quis dizer {near}?" if near else "")
                  for name, near in unknown]
+        if self.root.state() == "iconic":
+            self.open_window()
         if messagebox.askyesno("Confira os nomes", "\n".join(lines) + "\n\nUsar assim mesmo?"):
             self.confirmed_names.update(name_key(name) for name, _ in unknown)
-            self.update_status(f"Nomes confirmados. Volte ao jogo e aperte {self.hotkeys['start']}.", "warning")
+            self.update_status("Nomes confirmados", "success", f"Volte ao jogo e aperte {self.hotkeys['start']}.")
         return False
 
     def start_automation(self):
@@ -667,32 +643,42 @@ class GameAutomation:
             if not (0 < delay < float("inf") and 0 <= click_delay < float("inf") and limit > 0):
                 raise ValueError("Verifique os intervalos e o limite de tentativas.")
         except ValueError as exc:
-            messagebox.showwarning("Verifique a configuração", str(exc))
+            self._alert("Verifique a configuração", str(exc))
             return
         if not self._names_confirmed(mode, tab):
             return
+        # O painel sai de cima do item e a janela libera o jogo antes da primeira leitura.
+        self.panel.start(limit, self.hotkeys['stop'])
+        hwnd = win32gui.GetAncestor(self.root.winfo_id(), win32con.GA_ROOT)
+        win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE if self._has_focus() else win32con.SW_SHOWMINNOACTIVE)
+        self.root.update_idletasks()
         if not self.automation.start(mode, reader, criteria, delay, click_delay, limit):
-            self.update_status("Aguarde o fim da leitura anterior antes de iniciar novamente.", "warning")
+            self._alert("Aguarde", "A leitura anterior ainda não terminou. Tente de novo em instantes.")
             return
         self.is_running = True
-        self.start_button.configure(state="disabled")
-        self.stop_button.configure(state="normal")
-        self.update_status("▶️ Iniciando...", "info")
+        self._show_start_button()
+        self.update_status("Rolando", "running", f"{self.hotkeys['stop']} para parar.")
         self.log(f"▶️ Automação iniciada ({mode})")
+
+    def _start_or_stop(self):
+        self.stop_automation() if self.is_running else self.start_automation()
+
+    def _show_start_button(self):
+        action = "stop" if self.is_running else "start"
+        self.start_button.configure(
+            text=f"{'Parar' if self.is_running else 'Iniciar'} ({self.hotkeys[action]})",
+            fg_color=THEME[action], hover_color=THEME[action + "_hover"])
 
     def stop_automation(self):
         """Para a automação."""
-        self.is_running = False
+        was_running, self.is_running = self.is_running, False
         self.automation.stop()
-        
-        try:
-            self.start_button.configure(state="normal")
-            self.stop_button.configure(state="disabled")
-            self.update_status("⬛ Pronto para iniciar", 'info')
+        self._show_start_button()
+        self.refresh_ready()
+        if was_running:
             self.log("⬛ Automação PARADA")
             self.log_to_detail("\n⬛ AUTOMAÇÃO INTERROMPIDA", 'warning')
-        except Exception as e:
-            print(f"Erro ao parar: {e}")
+            self.panel.finish("Parado", "", "Você parou os rolls.")
     
     # ============================================
     # MÉTODOS DE SKILL SPAM
@@ -907,8 +893,6 @@ class GameAutomation:
         """Abre diálogo para criar novo preset."""
         combo = self._get_preset_combo(tab_type)
         preset_names = self.preset_manager.get_preset_names(tab_type)
-        if preset_names:
-            combo.set_selected(preset_names[0])
         
         def on_create(name):
             self._save_preset(tab_type, name)
@@ -936,6 +920,7 @@ class GameAutomation:
             }
         
         self.preset_manager.save_preset(tab_type, name, data)
+        self._get_preset_combo(tab_type).set_selected(name)
         self._update_preset_combos()
         self.log(f"💾 Preset '{name}' salvo")
     
@@ -968,7 +953,7 @@ class GameAutomation:
         self.preset_manager.ensure_default_presets()
         
         for tab_type in ['values', 'search', 't7', 'dungeon']:
-            names = self.preset_manager.get_preset_names(tab_type) + ["+ Novo Preset"]
+            names = self.preset_manager.get_preset_names(tab_type)
             combo = self._get_preset_combo(tab_type)
             combo.update_values(names)
     
@@ -979,16 +964,6 @@ class GameAutomation:
     def save_config(self):
         """Salva configurações."""
         try:
-            active_tab_name = self.tabview.get()
-            tab_map = {
-                "🎯 Valores Específicos": 0,
-                "🔍 Busca de Atributos": 1,
-                "⭐ Buscar T7": 2,
-                "🏰 Dungeons": 3,
-                "⚡ Skill Spam": 4
-            }
-            active_tab = tab_map.get(active_tab_name, 0)
-            
             config = {
                 'regions': self.regions,
                 'source': "JSON" if self.source.get() == "JSON" else "OCR",
@@ -1003,7 +978,8 @@ class GameAutomation:
                 'delay': self.delay_var.get(),
                 'click_delay': self.click_delay_var.get(),
                 'max_attempts': self.max_attempts_var.get(),
-                'active_tab': active_tab,
+                'active_tab': PAGES.index(self.mode),
+                'panel_position': self.panel.saved,
                 'min_attributes_mode': self.tab_search.get_mode(),
                 'min_attributes_count': self.tab_search.get_min_count(),
                 'dungeon_min_mode': self.tab_dungeon.get_mode(),
@@ -1058,14 +1034,13 @@ class GameAutomation:
                 self.tab_skill_spam.load_data(config['skill_spam_config'])
             
             # Aba ativa
-            if config.get('active_tab') is not None:
-                try:
-                    tab_names = ["🎯 Valores Específicos", "🔍 Busca de Atributos", "⭐ Buscar T7", "🏰 Dungeons", "⚡ Skill Spam"]
-                    idx = config['active_tab']
-                    if 0 <= idx < len(tab_names):
-                        self.tabview.set(tab_names[idx])
-                except:
-                    pass
+            if config.get('active_tab') in range(len(PAGES)):
+                self.show_page(PAGES[config['active_tab']])
+            
+            # Lugar do painel, se o monitor ainda existir
+            place = config.get('panel_position')
+            if place and win32api.MonitorFromPoint(tuple(place), win32con.MONITOR_DEFAULTTONULL):
+                self.panel.saved = tuple(place)
             
             # Atalhos
             if config.get('hotkeys'):
@@ -1082,29 +1057,11 @@ class GameAutomation:
     # MÉTODOS DE UI
     # ============================================
     
-    def update_status(self, text, status_type='info'):
-        """Atualiza o status."""
-        color_map = {
-            'success': self.colors['success'],
-            'warning': self.colors['warning'],
-            'danger': self.colors['danger'],
-            'info': self.colors['dark'],
-            'running': self.colors['accent']
-        }
-        
-        icon_map = {
-            'success': '✓',
-            'warning': '⚠',
-            'danger': '✗',
-            'info': '●',
-            'running': '▶'
-        }
-        
-        color = color_map.get(status_type, self.colors['success'])
-        icon = icon_map.get(status_type, '●')
-        
-        self.status_label.configure(text=f"{icon} {text}", text_color=color)
-        self.root.update_idletasks()
+    def update_status(self, text, status_type='info', hint=""):
+        """Atualiza a situação na barra de baixo."""
+        color = {'success': 'ok', 'warning': 'warning', 'running': 'accent'}.get(status_type, 'text')
+        self.status_label.configure(text=text, text_color=THEME[color])
+        self.hint_label.configure(text=hint)
     
     def log(self, message):
         """Log mensagem."""
@@ -1143,12 +1100,14 @@ class GameAutomation:
     
     def _update_hotkey_labels(self):
         """Atualiza labels com atalhos."""
-        self.btn_region.configure(text=f"🎯 Marcar Área Manual ({self.hotkeys['region']})")
-        self.btn_test.configure(text=f"🔍 Testar Captura ({self.hotkeys['test']})")
-        self.start_button.configure(text=f"▶ INICIAR ({self.hotkeys['start']})")
-        self.stop_button.configure(text=f"⬛ PARAR ({self.hotkeys['stop']})")
-        self.tab_dungeon.update_instructions(self.hotkeys)
-        self.tab_t7.update_instructions(self.hotkeys)
+        self.btn_region.configure(text=f"Marcar área manual ({self.hotkeys['region']})")
+        self.hotkeys_label.configure(text="   ".join(
+            f"{name} {self.hotkeys[action]}" for action, name in
+            (("region", "Área"), ("test", "Testar"), ("start", "Iniciar"), ("stop", "Parar"))))
+        for name in PAGES[:4]:
+            self.tabs[name].update_instructions(self.hotkeys)
+        self._show_start_button()
+        self.refresh_ready()
     
     def _check_updates_auto(self):
         """Verifica atualizações automaticamente ao iniciar."""

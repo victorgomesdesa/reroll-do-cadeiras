@@ -4,20 +4,119 @@ Widgets customizados e helpers para construção da interface.
 """
 import tkinter as tk
 import customtkinter as ctk
-from tkinter import messagebox
 
 import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from src.catalog import search
-from src.config import COLORS, UI_CONFIG
+from src.config import THEME, UI_CONFIG
+
+
+CHECK, CROSS = "\ue73e", "\ue711"
+
+
+def font(size=13, bold=False):
+    return (UI_CONFIG['font_family'], size, "bold") if bold else (UI_CONFIG['font_family'], size)
+
+
+def icon_font(size=14):
+    return (UI_CONFIG['icon_family'], size)
+
+
+def label(parent, text="", size=13, bold=False, color='text', **kwargs):
+    return ctk.CTkLabel(parent, text=text, font=font(size, bold), text_color=THEME[color], **kwargs)
+
+
+def button(parent, text, command, **kwargs):
+    """Botão comum. O verde e o vermelho ficam só para iniciar e parar."""
+    style = dict(height=34, font=font(), fg_color=THEME['button'], hover_color=THEME['button_hover'],
+                 text_color=THEME['text'])
+    return ctk.CTkButton(parent, text=text, command=command, **{**style, **kwargs})
+
+
+def link(parent, text, command, **kwargs):
+    return button(parent, text, command, **{"fg_color": "transparent", "text_color": THEME['accent'],
+                                            "width": 10, "height": 28, **kwargs})
+
+
+def entry(parent, **kwargs):
+    return ctk.CTkEntry(parent, **{"height": 34, "font": font(), "fg_color": THEME['field'],
+                                   "border_color": THEME['line'], "border_width": 1, **kwargs})
+
+
+def option_menu(parent, **kwargs):
+    return ctk.CTkOptionMenu(parent, **{"height": 34, "font": font(), "fg_color": THEME['button'],
+                                        "button_color": THEME['button'], "button_hover_color": THEME['button_hover'],
+                                        "text_color": THEME['text'], **kwargs})
+
+
+def combo_box(parent, **kwargs):
+    return ctk.CTkComboBox(parent, **{"height": 34, "font": font(), "fg_color": THEME['field'],
+                                      "border_color": THEME['line'], "button_color": THEME['line'],
+                                      "border_width": 1, **kwargs})
+
+
+def segmented(parent, values, command):
+    return ctk.CTkSegmentedButton(
+        parent, values=values, command=command, height=34, font=font(), text_color=THEME['text'],
+        fg_color=THEME['button'], unselected_color=THEME['button'], unselected_hover_color=THEME['button_hover'],
+        selected_color=THEME['selected'], selected_hover_color=THEME['selected'])
+
+
+class ReadingCard:
+    """Última leitura da tela, com o que atende ao alvo."""
+    STATES = {"ok": (CHECK, "atende", 'ok'), "bad": (CROSS, "não atende", 'bad'), "": ("", "fora do alvo", 'muted')}
+
+    def __init__(self, parent, on_test):
+        self.frame = ctk.CTkFrame(parent, fg_color=THEME['card'], corner_radius=9)
+        self.frame.pack(fill="x", pady=(14, 4))
+        head = ctk.CTkFrame(self.frame, fg_color="transparent")
+        head.pack(fill="x", padx=14, pady=(10, 4))
+        label(head, "Última leitura", bold=True).pack(side="left")
+        self.test_button = link(head, "Testar leitura", on_test)
+        self.test_button.pack(side="right")
+        self.rows = ctk.CTkFrame(self.frame, fg_color="transparent")
+        self.rows.pack(fill="x", padx=14, pady=(0, 12))
+        self.show([], "Nenhuma leitura ainda. Teste sem clicar antes de iniciar.")
+
+    def show(self, rows, note="", color='muted'):
+        """rows: (nome, valor, tier, estado), com estado "ok", "bad" ou "" (fora do alvo)."""
+        for child in self.rows.winfo_children():
+            child.destroy()
+        for name, value, tier, state in rows:
+            mark, text, state_color = self.STATES[state]
+            row = ctk.CTkFrame(self.rows, fg_color="transparent")
+            row.pack(fill="x")
+            label(row, name, anchor="w").pack(side="left")
+            label(row, text, color=state_color, width=95, anchor="w").pack(side="right")
+            ctk.CTkLabel(row, text=mark, width=22, font=icon_font(12), text_color=THEME[state_color]).pack(side="right")
+            label(row, tier, color='muted', width=45, anchor="w").pack(side="right")
+            label(row, value, width=80, anchor="w").pack(side="right")
+        if note:
+            label(self.rows, note, color=color, anchor="w", justify="left", wraplength=640).pack(fill="x")
 
 
 class AttributeRow:
     """Linha de entrada para atributo com valor."""
     TIER_MODES = {"ou melhor": "min", "exato": "exact"}
-    
+    WIDTHS = {"value": 95, "tier": 80, "mode": 120, "required": 120, "delete": 34}
+
+    @classmethod
+    def heading(cls, parent, show_value=True, show_tier=True, show_required=False):
+        """Títulos das colunas, na mesma ordem e largura dos campos."""
+        row = ctk.CTkFrame(parent, fg_color="transparent")
+        row.pack(fill="x", pady=(0, 2))
+        label(row, "Nome", 12, color='muted', anchor="w").pack(side="left", padx=4)
+        label(row, "", width=cls.WIDTHS["delete"]).pack(side="right", padx=(6, 0))
+        if show_required:
+            label(row, "", width=cls.WIDTHS["required"]).pack(side="right", padx=(6, 0))
+        if show_tier:
+            label(row, "", width=cls.WIDTHS["mode"]).pack(side="right", padx=(6, 0))
+            label(row, "Tier", 12, color='muted', width=cls.WIDTHS["tier"], anchor="w").pack(side="right", padx=(6, 0))
+        if show_value:
+            label(row, "Mínimo", 12, color='muted', width=cls.WIDTHS["value"], anchor="w").pack(side="right", padx=(6, 0))
+
     def __init__(self, parent, on_delete, name_val="", value_val="", show_value=True, show_required=False, tier_val=None,
                  names=(), tier_mode="min"):
         """
@@ -35,55 +134,45 @@ class AttributeRow:
         """
         self.names = names
         self.outer = ctk.CTkFrame(parent, fg_color="transparent")
-        self.outer.pack(fill="x", pady=5, padx=5)
+        self.outer.pack(fill="x", pady=3)
         self.frame = ctk.CTkFrame(self.outer, fg_color="transparent")
         self.frame.pack(fill="x")
         self.suggestions = None
-        
-        # Label e entrada do nome
-        ctk.CTkLabel(self.frame, text="Nome:", font=(UI_CONFIG['font_family'], 11)).pack(side="left", padx=5)
-        self.name_entry = ctk.CTkComboBox(self.frame, width=210, height=35, values=sorted(names) or [""],
-                                          command=self.choose)
-        self.name_entry.pack(side="left", padx=5)
-        self.name_entry.set(name_val)
-        self.name_entry.bind("<KeyRelease>", lambda _: self.show_suggestions())
-        
-        # Campo de valor (opcional)
-        self.value_entry = None
-        if show_value:
-            ctk.CTkLabel(self.frame, text="Mínimo", font=(UI_CONFIG['font_family'], 11)).pack(side="left", padx=5)
-            self.value_entry = ctk.CTkEntry(self.frame, width=100, height=35, placeholder_text="Ex: 15")
-            self.value_entry.pack(side="left", padx=5)
-            if value_val != "":
-                self.value_entry.insert(0, value_val)
-        
-        self.tier_entry = None
-        if tier_val is not None:
-            ctk.CTkLabel(self.frame, text="Tier").pack(side="left", padx=5)
-            self.tier_entry = ctk.CTkEntry(self.frame, width=85, height=35, placeholder_text="Qualquer")
-            self.tier_entry.pack(side="left", padx=5)
-            if tier_val != "":
-                self.tier_entry.insert(0, str(tier_val))
-            self.tier_mode = ctk.CTkOptionMenu(self.frame, width=110, height=35, values=list(self.TIER_MODES))
-            self.tier_mode.set("exato" if tier_mode == "exact" else "ou melhor")
-            self.tier_mode.pack(side="left", padx=5)
 
-        # Checkbox de obrigatório (opcional)
+        # Da direita para a esquerda: o nome ocupa o espaço que sobra.
+        self.delete_btn = button(self.frame, CROSS, lambda: on_delete(self), width=self.WIDTHS["delete"],
+                                 font=icon_font(12), fg_color="transparent", text_color=THEME['muted'])
+        self.delete_btn.pack(side="right", padx=(6, 0))
+
         self.required_var = None
         if show_required:
             self.required_var = tk.BooleanVar(value=False)
-            required_check = ctk.CTkCheckBox(self.frame, text="⭐ Obrigatório", variable=self.required_var)
-            required_check.pack(side="left", padx=10)
-        
-        # Botão de excluir
-        self.delete_btn = ctk.CTkButton(
-            self.frame, text="X", width=36, height=36,
-            fg_color="#7f1d1d", hover_color="#991b1b",
-            text_color="white", font=(UI_CONFIG['font_family'], 14, "bold"),
-            command=lambda: on_delete(self)
-        )
-        self.delete_btn.pack(side="left", padx=5)
-    
+            ctk.CTkCheckBox(self.frame, text="Obrigatório", variable=self.required_var, font=font(),
+                            text_color=THEME['text'], width=self.WIDTHS["required"], checkbox_width=20,
+                            checkbox_height=20, border_width=2).pack(side="right", padx=(6, 0))
+
+        self.tier_entry = None
+        if tier_val is not None:
+            self.tier_mode = option_menu(self.frame, width=self.WIDTHS["mode"], values=list(self.TIER_MODES))
+            self.tier_mode.set("exato" if tier_mode == "exact" else "ou melhor")
+            self.tier_mode.pack(side="right", padx=(6, 0))
+            self.tier_entry = entry(self.frame, width=self.WIDTHS["tier"], placeholder_text="Qualquer")
+            self.tier_entry.pack(side="right", padx=(6, 0))
+            if tier_val != "":
+                self.tier_entry.insert(0, str(tier_val))
+
+        self.value_entry = None
+        if show_value:
+            self.value_entry = entry(self.frame, width=self.WIDTHS["value"], placeholder_text="Ex: 15%")
+            self.value_entry.pack(side="right", padx=(6, 0))
+            if value_val != "":
+                self.value_entry.insert(0, value_val)
+
+        self.name_entry = combo_box(self.frame, values=sorted(names) or [""], command=self.choose)
+        self.name_entry.pack(side="left", fill="x", expand=True)
+        self.name_entry.set(name_val)
+        self.name_entry.bind("<KeyRelease>", lambda _: self.show_suggestions())
+
     def show_suggestions(self):
         """Mostra abaixo da linha os nomes que combinam com o texto digitado."""
         if self.suggestions:
@@ -95,12 +184,10 @@ class AttributeRow:
         found = [] if found == [text] else found[:6]
         if found:
             self.suggestions = ctk.CTkFrame(self.outer, fg_color="transparent")
-            self.suggestions.pack(fill="x", padx=50, pady=(3, 0))
+            self.suggestions.pack(fill="x", pady=(3, 0))
             for name in found:
-                ctk.CTkButton(
-                    self.suggestions, text=name, width=10, height=26, fg_color="gray30", hover_color="gray40",
-                    text_color="white", command=lambda name=name: self.choose(name)
-                ).pack(side="left", padx=3)
+                button(self.suggestions, name, lambda name=name: self.choose(name), width=10, height=26,
+                       font=font(12)).pack(side="left", padx=(0, 5))
         return found
     
     def choose(self, name):
@@ -153,153 +240,40 @@ class AttributeRow:
 
 
 class PresetSelector:
-    """Seletor de presets com botões de ação."""
-    
-    def __init__(self, parent, on_select, on_save, on_delete, initial_values=None):
-        """
-        Cria um seletor de presets.
-        
-        Args:
-            parent: Widget pai.
-            on_select: Callback para seleção.
-            on_save: Callback para salvar.
-            on_delete: Callback para excluir.
-            initial_values: Lista inicial de presets.
-        """
+    """Lista de presets. Criar e excluir ficam dentro da própria lista."""
+    NEW, DELETE = "+ Novo Preset", "Excluir este preset"
+
+    def __init__(self, parent, on_select, on_save, on_delete):
+        self.on_select, self.on_delete = on_select, on_delete
+        self.selected = "Preset 1"
         self.frame = ctk.CTkFrame(parent, fg_color="transparent")
         self.frame.pack(side="right")
-        
-        values = initial_values or ["Preset 1", "+ Novo Preset"]
-        
-        self.combo = ctk.CTkComboBox(
-            self.frame, width=160, height=32,
-            values=values,
-            command=on_select,
-            font=(UI_CONFIG['font_family'], 11)
-        )
-        self.combo.pack(side="left", padx=5)
-        self.combo.set("Preset 1")
-        
-        ctk.CTkButton(
-            self.frame, text="Salvar", width=70, height=32,
-            command=on_save,
-            font=(UI_CONFIG['font_family'], 11, "bold"),
-            fg_color="#047857", hover_color="#065f46",
-            text_color="white"
-        ).pack(side="left", padx=2)
-        
-        ctk.CTkButton(
-            self.frame, text="Excluir", width=70, height=32,
-            command=on_delete,
-            font=(UI_CONFIG['font_family'], 11),
-            fg_color="#b91c1c", hover_color="#991b1b",
-            text_color="white"
-        ).pack(side="left", padx=2)
-    
+        self.combo = combo_box(self.frame, width=170, command=self._choose)
+        self.combo.pack(side="left", padx=(0, 6))
+        self.update_values([self.selected])
+        self.combo.set(self.selected)
+        button(self.frame, "Salvar", on_save, width=70).pack(side="left")
+
+    def _choose(self, value):
+        if value in (self.NEW, self.DELETE):
+            self.combo.set(self.selected)  # as ações não são nomes de preset
+        if value == self.DELETE:
+            self.on_delete()
+        else:
+            self.on_select(value)
+
     def get_selected(self):
         """Retorna o preset selecionado."""
         return self.combo.get()
-    
+
     def set_selected(self, name):
         """Define o preset selecionado."""
+        self.selected = name
         self.combo.set(name)
-    
-    def update_values(self, values):
+
+    def update_values(self, names):
         """Atualiza a lista de presets."""
-        self.combo.configure(values=values)
-
-
-class PositionCapture:
-    """Widget para captura de posição do mouse."""
-    
-    def __init__(self, parent, label_text, on_capture):
-        """
-        Cria um widget de captura de posição.
-        
-        Args:
-            parent: Widget pai.
-            label_text: Texto do botão.
-            on_capture: Callback para captura.
-        """
-        self.frame = ctk.CTkFrame(parent, fg_color="transparent")
-        self.frame.pack(fill="x", pady=8, padx=15)
-        
-        self.position = None
-        
-        ctk.CTkButton(
-            self.frame, text=label_text,
-            command=on_capture, width=200, height=40,
-            font=(UI_CONFIG['font_family'], 11, "bold")
-        ).pack(side="left", padx=(0, 10))
-        
-        self.label = ctk.CTkLabel(
-            self.frame, text="● Não configurada",
-            text_color="#ef4444", font=(UI_CONFIG['font_family'], 10)
-        )
-        self.label.pack(side="left", padx=5)
-    
-    def set_position(self, x, y):
-        """Define a posição capturada."""
-        self.position = (x, y)
-        self.label.configure(
-            text=f"X: {x}, Y: {y}",
-            text_color="#10b981"
-        )
-    
-    def get_position(self):
-        """Retorna a posição capturada."""
-        return self.position
-    
-    def is_configured(self):
-        """Verifica se a posição foi configurada."""
-        return self.position is not None
-
-
-class StatusBar:
-    """Barra de status com ícones e cores."""
-    
-    def __init__(self, parent):
-        """
-        Cria uma barra de status.
-        
-        Args:
-            parent: Widget pai.
-        """
-        self.label = ctk.CTkLabel(
-            parent, text="● Aguardando configuração...",
-            font=(UI_CONFIG['font_family'], 10),
-            text_color="gray60"
-        )
-        self.label.pack(pady=(10, 0))
-    
-    def update(self, text, status_type='info'):
-        """
-        Atualiza o status.
-        
-        Args:
-            text: Texto do status.
-            status_type: Tipo ('success', 'warning', 'danger', 'info', 'running').
-        """
-        color_map = {
-            'success': COLORS['success'],
-            'warning': COLORS['warning'],
-            'danger': COLORS['danger'],
-            'info': COLORS['dark'],
-            'running': COLORS['accent']
-        }
-        
-        icon_map = {
-            'success': '✓',
-            'warning': '⚠',
-            'danger': '✗',
-            'info': '●',
-            'running': '▶'
-        }
-        
-        color = color_map.get(status_type, COLORS['success'])
-        icon = icon_map.get(status_type, '●')
-        
-        self.label.configure(text=f"{icon} {text}", text_color=color)
+        self.combo.configure(values=[*names, self.NEW, self.DELETE])
 
 
 class LogWindow:

@@ -1,0 +1,155 @@
+"""Janela, painel e configuração. O app inteiro é montado, sem atalhos globais nem cliques."""
+import tkinter as tk
+import unittest
+from unittest.mock import MagicMock, Mock, patch
+
+from src.attributes import Criteria, parse_tooltip
+from src.readers import Reading
+from src.ui.panel import panel_position
+
+SAVED = {
+    "regions": {"item": [1, 2, 301, 402]}, "source": "OCR", "capture_mode": "auto",
+    "attributes": [{"name": "Health", "value": "800", "tier": "6", "tier_mode": "exact"}],
+    "search_attributes": [{"name": "Mana", "value": "", "required": True}],
+    "dungeon_attributes": [{"name": "Golden Realm", "required": False}, {"name": "Boss Clone", "required": True}],
+    "t7_config": {"mode": "SPECIFIC", "specific_attributes": ["mana", "health"]},
+    "delay": "0.5", "click_delay": "30", "max_attempts": "77", "active_tab": 3,
+    "min_attributes_mode": "ALL", "min_attributes_count": "3",
+    "dungeon_min_mode": "MIN", "dungeon_min_count": "2",
+    "hotkeys": {"region": "F1", "test": "F3", "start": "F7", "stop": "F6"},
+}
+
+
+class Position(unittest.TestCase):
+    area, size = (1920, 0, 3840, 1080), (320, 200)
+
+    def test_farthest_corner(self):
+        self.assertEqual((1936, 16), panel_position(self.area, self.size, (3700, 1000)))
+        self.assertEqual((3504, 864), panel_position(self.area, self.size, (2000, 100)))
+
+    def test_saved_place_unless_under_the_mouse(self):
+        self.assertEqual((-500, 40), panel_position(self.area, self.size, (3700, 1000), [-500, 40]))
+        self.assertEqual((1936, 16), panel_position(self.area, self.size, (3700, 1000), [3600, 900]))
+
+    def test_never_under_the_mouse(self):
+        for mouse in [(x, y) for x in range(0, 1025, 64) for y in range(0, 769, 64)]:
+            x, y = panel_position((0, 0, 1024, 768), self.size, mouse)
+            self.assertFalse(x <= mouse[0] < x + 320 and y <= mouse[1] < y + 200, mouse)
+
+
+class App(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import customtkinter as ctk
+        try:
+            cls.root = ctk.CTk()
+        except tk.TclError as exc:
+            raise unittest.SkipTest(str(exc))
+        cls.config, presets = Mock(), MagicMock()
+        cls.config.load_config.return_value = SAVED
+        presets.get_preset_names.return_value = ["Preset 1"]
+        cls.patches = [patch("src.app.keyboard"), patch("src.app.messagebox"), patch("src.app.winsound"),
+                       patch("src.app.ConfigManager", return_value=cls.config),
+                       patch("src.app.PresetManager", return_value=presets),
+                       patch("src.app.find_game", side_effect=ValueError("Abra o VisionOT")),
+                       patch("src.app.GameAutomation._check_updates_auto")]
+        for p in cls.patches:
+            p.start()
+        from src.app import GameAutomation
+        cls.app = GameAutomation(cls.root)
+        cls.root.update()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.root.destroy()
+        for p in cls.patches:
+            p.stop()
+
+    def tearDown(self):
+        self.app.is_running = False
+        self.app.panel.hide()
+
+    def texts(self, widget):
+        found = [widget.cget("text")] if hasattr(widget, "_text") else []
+        return found + [t for child in widget.winfo_children() for t in self.texts(child)]
+
+    def test_old_config_round_trip(self):
+        self.app.show_page("dungeon")
+        self.app.save_config()
+        saved = self.config.save_config.call_args[0][0]
+        for key, value in SAVED.items():
+            with self.subTest(key=key):
+                got = saved[key]
+                if key == "search_attributes":
+                    got = [{k: v for k, v in row.items()} for row in got]
+                self.assertEqual(value, got)
+
+    def test_pages(self):
+        for name in ("values", "attributes", "t7", "dungeon"):
+            self.app.show_page(name)
+            self.root.update_idletasks()
+            self.assertEqual(name, self.app._mode()[0])
+            self.assertTrue(self.app.bar.winfo_manager())
+        self.app.show_page("settings")
+        self.assertFalse(self.app.bar.winfo_manager())
+        self.assertEqual("dungeon", self.app._mode()[0])
+        self.app.show_page("skill")
+        self.assertEqual((None, None), self.app._mode())
+
+    def test_ready_only_with_a_target(self):
+        self.app.show_page("values")
+        self.assertEqual("Pronto para iniciar", self.app.status_label.cget("text"))
+        row = self.app.tab_values.entries[0]
+        row.set_name("")
+        row.value_entry.delete(0, "end")
+        self.app.refresh_ready()
+        self.assertEqual("Falta configurar", self.app.status_label.cget("text"))
+        self.app.tab_values.load_data(SAVED["attributes"])
+
+    def test_preset_actions_keep_the_name(self):
+        selector = self.app.tab_values.preset_selector
+        selector.set_selected("Preset 1")
+        selector.on_delete = Mock()
+        selector.combo.set(selector.DELETE)
+        selector._choose(selector.DELETE)
+        selector.on_delete.assert_called_once_with()
+        self.assertEqual("Preset 1", selector.get_selected())
+
+    def test_reading_card(self):
+        self.app.show_page("values")
+        reading = Reading(parse_tooltip("T5 Health +742\nT3 Mana +5"))
+        with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=reading))):
+            self.app.test_capture_detailed()
+        texts = self.texts(self.app.tab_values.card.rows)
+        for text in ("Health", "+742", "T5", "não atende", "Mana", "fora do alvo"):
+            self.assertIn(text, texts)
+
+    def test_panel_during_and_after(self):
+        self.app.show_page("values")
+        tab = Mock(get_entries_data=Mock(return_value=[{"name": "Health", "value": "800"},
+                                                       {"name": "Gold", "value": "1"}]))
+        self.app.is_running = True
+        self.app.panel.start(100, "F6")
+        self.app.show_progress("values", parse_tooltip("T5 Health +842\nT3 Mana +5"),
+                               Criteria.from_tab("values", tab), 37, 100)
+        self.root.update()
+        texts = self.texts(self.app.panel)
+        for text in ("Rolando", "37 de 100", "Health", "+842 T5", "Gold", "não saiu"):
+            self.assertIn(text, texts)
+        self.assertTrue(self.app.panel.stop_button.winfo_ismapped())
+        self.app.finish(False, "O roll não mudou em 3 segundos.")
+        self.root.update()
+        self.assertFalse(self.app.is_running)
+        self.assertFalse(self.app.panel.stop_button.winfo_ismapped())
+        self.assertEqual("Parou", self.app.panel.title_label.cget("text"))
+        self.assertIn("aperte F7", self.app.panel.note.cget("text"))
+        self.assertEqual("37 de 100", self.app.panel.count_label.cget("text"))
+
+    def test_user_stop(self):
+        self.app.is_running = True
+        self.app.panel.start(100, "F6")
+        self.app.stop_automation()
+        self.assertEqual("Parado", self.app.panel.title_label.cget("text"))
+        self.app.panel.hide()
+        self.app.stop_automation()
+        self.assertFalse(self.app.panel.visible)
