@@ -19,8 +19,21 @@ except (AttributeError, OSError):
 
 import customtkinter as ctk
 
+from src import folder
+from src.presets import ConfigManager
 from src.splash import SplashScreen
 from src.app import GameAutomation
+from src.ui.dialogs import FolderDialog
+
+
+def choose_folder():
+    """Na primeira vez, pergunta onde o app deve ficar. Devolve a resposta, se perguntou."""
+    if not folder.needs_choice(ConfigManager().load_config()):
+        return None
+    window = ctk.CTk()
+    dialog = FolderDialog(window, first_time=True)
+    window.mainloop()
+    return dialog.result
 
 
 def main():
@@ -28,6 +41,12 @@ def main():
     print("🚀 Iniciando Reroll do Cadeiras...")
     
     try:
+        folder.recover_from_cwd()
+        folder.finish(sys.argv)
+        choice = choose_folder()
+        if choice == "moved":
+            return  # o app já foi aberto na pasta nova
+        
         # Mostra splash screen
         splash = SplashScreen()
         splash.run_animation()
@@ -37,6 +56,9 @@ def main():
         print("✓ Carregando interface...")
         root = ctk.CTk()
         app = GameAutomation(root)
+        if choice == "stay":
+            app.folder_chosen = True
+            app.save_config()
         
         print("✓ Pronto!")
         root.mainloop()

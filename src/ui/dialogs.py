@@ -3,14 +3,79 @@ Diálogos e janelas modais.
 """
 import tkinter as tk
 import customtkinter as ctk
-from tkinter import messagebox
+from tkinter import filedialog, messagebox
 
 import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from src import folder
 from src.config import APP_VERSION, DEFAULT_HOTKEYS, THEME, UI_CONFIG
 from src.ui.components import CROSS, button, entry, font, icon_font, label, link, set_icon
+
+
+class FolderDialog:
+    """Escolha da pasta do app. Em result: "moved", "stay" ou None, se fechado sem escolher."""
+    
+    def __init__(self, window, first_time, before_move=lambda: None):
+        self.window, self.before_move, self.result = window, before_move, None
+        self.path = folder.suggestion()
+        if folder.same(self.path, folder.app_dir()):
+            self.path = folder.app_dir()
+        set_icon(window)
+        window.title("Pasta do app")
+        window.configure(fg_color=THEME['window'])
+        window.resizable(False, False)
+        
+        label(window, "Onde o app deve ficar?", 18, bold=True, anchor="w").pack(fill="x", padx=26, pady=(20, 2))
+        label(window, "O programa, os presets e as configurações ficam juntos nesta pasta.\n"
+                      "O que você já tem é levado para lá, e o atalho passa a abrir o app novo.",
+              12, color='muted', anchor="w", justify="left").pack(fill="x", padx=26, pady=(0, 12))
+        row = ctk.CTkFrame(window, fg_color=THEME['card'], corner_radius=9)
+        row.pack(fill="x", padx=26)
+        self.path_label = label(row, self.path, anchor="w", justify="left", wraplength=300)
+        self.path_label.pack(side="left", padx=14, pady=12)
+        button(row, "Escolher outra", self._choose, width=120).pack(side="right", padx=10, pady=10)
+        self.message = label(window, "", 12, color='warning', anchor="w", justify="left", wraplength=440)
+        self.message.pack(fill="x", padx=26, pady=(8, 0))
+        
+        buttons = ctk.CTkFrame(window, fg_color="transparent")
+        buttons.pack(fill="x", padx=26, pady=(10, 20))
+        button(buttons, "Usar esta pasta", self._move, height=40, font=font(14, True), text_color="white",
+               fg_color=THEME['start'], hover_color=THEME['start_hover']).pack(side="right")
+        button(buttons, "Deixar onde está" if first_time else "Cancelar", self._stay,
+               height=40).pack(side="right", padx=10)
+        
+        window.geometry("500x270")
+        window.update_idletasks()
+        x = (window.winfo_screenwidth() - window.winfo_width()) // 2
+        y = (window.winfo_screenheight() - window.winfo_height()) // 2
+        window.geometry(f"+{x}+{y}")
+    
+    def _choose(self):
+        chosen = filedialog.askdirectory(parent=self.window, title="Escolha onde criar a pasta do app")
+        if chosen:
+            self.path = folder.target(chosen)
+            self.path_label.configure(text=self.path)
+            self.message.configure(text="")
+    
+    def _move(self):
+        self.message.configure(text="Copiando...")
+        self.window.update_idletasks()
+        try:
+            self.before_move()
+            folder.move(self.path)
+        except folder.FolderError as e:
+            self.message.configure(text=str(e))
+            return
+        self._close("moved")
+    
+    def _stay(self):
+        self._close("stay")
+    
+    def _close(self, result):
+        self.result = result
+        self.window.destroy()
 
 
 class HotkeySettingsDialog:
