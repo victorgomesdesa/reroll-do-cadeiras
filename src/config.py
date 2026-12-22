@@ -9,7 +9,7 @@ import json
 # ============================================
 # VERSÃO E ATUALIZAÇÃO
 # ============================================
-APP_VERSION = "1.2.7"
+APP_VERSION = "1.2.8"
 GITHUB_REPO = "victorgomesdesa/reroll-do-cadeiras"
 
 # ============================================
@@ -75,6 +75,28 @@ COLORS = {
     'accent': '#3B8ED0',
 }
 
+# Cada cor é um par (tema claro, tema escuro).
+THEME = {
+    'window': ("#f3f5f8", "#16191f"),
+    'side': ("#e7eaf0", "#111419"),
+    'card': ("#ffffff", "#1f242c"),
+    'field': ("#ffffff", "#0f1216"),
+    'line': ("#cfd5df", "#333a45"),
+    'text': ("#1b1f26", "#e8eaed"),
+    'muted': ("#5b6472", "#9aa3af"),
+    'accent': ("#1d5fb8", "#6cb0ff"),
+    'selected': ("#cfe0f7", "#1e3a5f"),
+    'button': ("#dde2ea", "#2b323d"),
+    'button_hover': ("#cbd2dd", "#3a4350"),
+    'ok': ("#15803d", "#4ade80"),
+    'bad': ("#b42318", "#ff8a80"),
+    'warning': ("#8a5a00", "#fbbf24"),
+    'start': "#15803d",
+    'start_hover': "#166534",
+    'stop': "#b91c1c",
+    'stop_hover': "#991b1b",
+}
+
 # ============================================
 # ATALHOS PADRÃO
 # ============================================
@@ -132,10 +154,11 @@ LEGACY_ITEM_CORRECTIONS = {
 # CONFIGURAÇÃO DE UI
 # ============================================
 UI_CONFIG = {
-    'window_title': "🎮 Reroll do Cadeiras",
-    'window_size': "1150x900",
-    'window_min_size': (1100, 800),
+    'window_title': "Reroll do Cadeiras",
+    'window_size': (1000, 680),
+    'window_min_size': (900, 560),
     'font_family': "Segoe UI",
+    'icon_family': "Segoe MDL2 Assets",  # presente no Windows 10 e no 11
     'appearance_mode': "dark",
     'color_theme': "blue",
 }

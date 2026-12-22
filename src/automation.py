@@ -1,7 +1,6 @@
 """Um ciclo de leitura e decisão por reroll de item ou de dungeon."""
 import threading
 from time import monotonic
-from tkinter import messagebox
 
 import keyboard
 import pyautogui
@@ -69,17 +68,13 @@ class AutomationEngine:
     def _finish(self, success, message):
         if self.cancelled.is_set():
             return
-        self.app.stop_automation()
-        self.app.log(message)
-        self.app.log_to_detail(message, "success" if success else "warning")
-        show = messagebox.showinfo if success else messagebox.showwarning
-        show("Reroll", message)
+        self.app.finish(success, message)
 
-    def _progress(self, reading, attempts, limit, found, message):
+    def _progress(self, mode, reading, criteria, attempts, limit, found, message):
         if not self.cancelled.is_set():
             self.app.log_to_detail(" • ".join(map(str, reading.modifiers)), "info")
             self.app.log_to_detail(f"Rerolls {attempts} • {message}", "success" if found else "info")
-            self.app.update_status(f"Rerolls {attempts}/{limit} • {message[:90]}")
+            self.app.show_progress(mode, reading.modifiers, criteria, attempts, limit)
 
     def _wait_change(self, reader, previous, dungeon, needs_tiers, delay):
         """Só devolve um roll novo lido duas vezes. None significa cancelado."""
@@ -127,9 +122,9 @@ class AutomationEngine:
             if self.cancelled.is_set():
                 break
             self.app.root.after(0, self.app.learn, mode, reading.modifiers)
-            self.app.root.after(0, self._progress, reading, attempts, limit, found, message)
+            self.app.root.after(0, self._progress, mode, reading, criteria, attempts, limit, found, message)
             if found:
-                return True, f"Alvo encontrado após {attempts} reroll(s).\n{message}"
+                return True, f"Alvo encontrado após {attempts} reroll(s)."
             if attempts == limit:
                 return False, f"Limite de {limit} reroll(s) atingido."
             previous = reading.modifiers
