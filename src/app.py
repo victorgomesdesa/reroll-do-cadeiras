@@ -22,6 +22,7 @@ from src.readers import JsonReader
 from src.attributes import Criteria
 from src.automation import AutomationEngine
 from src.updater import AutoUpdater
+from src.window import find_game
 from src.ui.tabs import ValuesTab, SearchTab, DungeonTab, T7Tab, SkillSpamTab
 from src.ui.components import LogWindow, StatusBar
 from src.ui.dialogs import HotkeySettingsDialog, NewPresetDialog, UpdateDialog, UpdateProgressDialog
@@ -418,20 +419,26 @@ class GameAutomation:
         """Captura tela e permite selecionar região visualmente."""
         if self.is_running:
             return
+        try:
+            left0, top0, right0, bottom0 = find_game()
+        except ValueError as exc:
+            messagebox.showwarning("Área manual", str(exc))
+            return
         self.log("📸 Capturando tela...")
         
         self.root.iconify()
         self.root.update()
         time.sleep(0.2)
         
-        screenshot = self.ocr.capture_fullscreen()
+        screenshot = self.ocr.capture_region((left0, top0, right0, bottom0))
         screen_width, screen_height = screenshot.size
         
         self.log("🎯 Clique e arraste para selecionar a região")
         
         # Cria overlay
         overlay = tk.Toplevel()
-        overlay.attributes('-fullscreen', True)
+        overlay.overrideredirect(True)
+        overlay.geometry(f"{screen_width}x{screen_height}+{left0}+{top0}")
         overlay.attributes('-topmost', True)
         overlay.configure(background='black')
         
@@ -505,6 +512,7 @@ class GameAutomation:
                     self.selection_start = None
                     return
                 
+                left, top, right, bottom = left + left0, top + top0, right + left0, bottom + top0
                 self.region = (left, top, right, bottom)
                 self.regions["dungeon" if self._mode()[0] == "dungeon" else "item"] = self.region
                 self.source.set("OCR")

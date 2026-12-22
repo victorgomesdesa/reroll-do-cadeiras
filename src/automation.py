@@ -1,5 +1,6 @@
 """Um ciclo de leitura e decisão por reroll de item ou de dungeon."""
 import threading
+from time import monotonic
 from tkinter import messagebox
 
 import keyboard
@@ -7,11 +8,14 @@ import pyautogui
 import win32gui
 
 from src.readers import Reader
+from src.window import is_game_title
+
+CHANGE_LIMIT = 3  # segundos à espera do novo roll
 
 
 def check_window(point):
     hwnd = win32gui.GetForegroundWindow()
-    if not win32gui.GetWindowText(hwnd).lower().startswith("visionot"):
+    if not is_game_title(win32gui.GetWindowText(hwnd)):
         raise ValueError("Deixe a janela do VisionOT em primeiro plano.")
     if win32gui.WindowFromPoint(point) != hwnd:
         raise ValueError("O ponto de clique está fora da janela do jogo.")
@@ -77,6 +81,32 @@ class AutomationEngine:
             self.app.log_to_detail(f"Rerolls {attempts} • {message}", "success" if found else "info")
             self.app.update_status(f"Rerolls {attempts}/{limit} • {message[:90]}")
 
+    def _wait_change(self, reader, previous, dungeon, needs_tiers, delay):
+        """Só devolve um roll novo lido duas vezes. None significa cancelado."""
+        if self.cancelled.wait(delay):
+            return None
+        deadline = monotonic() + CHANGE_LIMIT
+        while True:
+            reading = reader.read()
+            if self.cancelled.is_set():
+                return None
+            if not reading.missing:
+                reading.validate(dungeon, needs_tiers)
+                if reading.modifiers != previous:
+                    break
+            if monotonic() >= deadline:
+                raise ValueError(f"O roll não mudou em {CHANGE_LIMIT} segundos. Verifique os recursos.")
+            if self.cancelled.wait(0.05):
+                return None
+        if reading.confirmed:
+            return reading
+        again = reader.read()
+        if self.cancelled.is_set():
+            return None
+        if again.modifiers != reading.modifiers:
+            raise ValueError("Leituras diferentes após o reroll.")
+        return again
+
     def _loop(self, mode, reader, criteria, delay, click_delay, limit):
         dungeon = mode == "dungeon"
         needs_tiers = any(rule.tier is not None for rule in criteria.rules)
@@ -85,7 +115,12 @@ class AutomationEngine:
         for attempts in range(limit + 1):
             if self.cancelled.is_set():
                 break
-            reading = reader.read()
+            if previous is None:
+                reading = reader.read()
+            else:
+                reading = self._wait_change(reader, previous, dungeon, needs_tiers, delay)
+                if reading is None:
+                    break
             reading.validate(dungeon, needs_tiers)
             found, message = criteria.check(reading.modifiers)
             if self.cancelled.is_set():
@@ -95,8 +130,6 @@ class AutomationEngine:
                 return True, f"Alvo encontrado após {attempts} reroll(s).\n{message}"
             if attempts == limit:
                 return False, f"Limite de {limit} reroll(s) atingido."
-            if dungeon and reading.modifiers == previous:
-                return False, "Os seis mods não mudaram. Verifique o saldo e o intervalo."
             previous = reading.modifiers
             point = reading.button if dungeon else tuple(pyautogui.position())
             if point is None:
@@ -111,6 +144,4 @@ class AutomationEngine:
                 pyautogui.click(*point)
             else:
                 self._shift_click(click_delay, point)
-            if self.cancelled.wait(delay):
-                break
         return False, "Parado"

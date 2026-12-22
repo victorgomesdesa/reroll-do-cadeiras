@@ -4,11 +4,18 @@ por Victor Gomes de Sá
 
 Este arquivo inicia a aplicação com splash screen e carrega a interface principal.
 """
+import ctypes
 import sys
 import os
 
 # Adiciona o diretório src ao path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+# Captura e clique precisam da mesma escala em todos os monitores. Vem antes da interface.
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except (AttributeError, OSError):
+    pass
 
 import customtkinter as ctk
 

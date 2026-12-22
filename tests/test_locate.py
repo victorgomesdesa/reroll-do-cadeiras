@@ -1,0 +1,89 @@
+"""Busca da caixa de item e de dungeon em recortes reais da interface."""
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from PIL import Image
+
+from src.attributes import parse_tooltip
+from src.config import get_tesseract_path
+from src.ocr_engine import AutoReader, OCREngine, locate_items, parse_item
+
+FIXTURES = Path(__file__).parent / "fixtures" / "itens"
+EXPECTED = {
+    "021": "T3 Critical Damage +20%|T4 Duality Damage +66%|T3 Strength +15|T3 Duality Penetration +13%",
+    "058": "T7 All Attributes +49|T3 Duality Protection +27%|T3 Mana +676|T4 Elemental Protection +32%|"
+           "T6 Movement Speed +68%|T5 Health +1191|All Spells +8",
+    "060": "T3 Health Regen +35%|T3 Health +748|T7 All Attributes +49|T5 Health Regen +336|T3 Armor +30|"
+           "T3 Physical Protection +28%|All Spells +8",
+    "061": "T4 Health Percent +22%|T7 All Attributes +49|T4 Mana +982|T3 Armor +30|T3 Health Regen +90|"
+           "T3 Mana Percent +17%|All Spells +8",
+    "065": "T3 Basic Damage +73%|T7 All Attributes +49|T3 Dodge +5%|T3 Gold +39%|T3 Spell Damage +69%|"
+           "T3 Critical Chance +5%|All Spells +8",
+    "066": "T3 Haste on use +43%|T4 Health Regen +41%|T6 All Attributes +41|T6 Movement Speed +72%|"
+           "T4 Experience +16%|T3 Health Recovery +178",
+    "069": "T4 Added Physical Damage +35|T4 Poison Chance +25%|T4 Critical Damage +20%|T6 Physical Damage +73%|"
+           "T3 Critical Chance +5%|T3 Attack Speed +30%|All Spells +8",
+    "070": "T3 Added Physical Damage +47|T6 Physical Penetration +51%|T4 Critical Damage +47%|"
+           "T3 Critical Chance +9%|T3 Attack Speed +62%|T4 Basic Damage +184%|All Spells +18",
+    "071": "T3 Energy Shield on Kill +219|T3 Mana Regen +32%|T3 Basic Damage +74%|T6 All Attributes +39|"
+           "T3 Critical Chance +5%|T3 Energy Shield Regen +30%",
+    "076": "T3 Physical Damage +42%|T4 Armor +35|T4 Elemental Protection +34%|T3 Health Percent +15%|"
+           "T6 Strength +39|T3 Basic Damage +73%",
+}
+
+
+def screen(*items):
+    image = Image.new("RGB", (1936, 1056))
+    for i, name in enumerate(items):
+        image.paste(Image.open(FIXTURES / f"{name}.png"), (300 + i * 500, 200))
+    return image
+
+
+def auto(image, dungeon=False, origin=(0, 0)):
+    x, y = origin
+    with patch("src.ocr_engine.find_game", return_value=(x, y, x + image.width, y + image.height)), \
+            patch("src.ocr_engine.capture", return_value=image):
+        return AutoReader(dungeon).read()
+
+
+class Locate(unittest.TestCase):
+    def test_locate_each_fixture(self):
+        for path in FIXTURES.glob("*.png"):
+            with self.subTest(item=path.stem):
+                self.assertEqual(1, len(locate_items(Image.open(path).convert("RGB"))))
+                self.assertEqual(1, len(locate_items(screen(path.stem))))
+
+    def test_two_tooltips(self):
+        reading = auto(screen("021", "058"))
+        self.assertEqual((), reading.modifiers)
+        self.assertEqual("Mais de um item aberto.", reading.problem)
+        self.assertFalse(reading.missing)
+
+    def test_no_tooltip(self):
+        for dungeon in (False, True):
+            reading = auto(screen(), dungeon)
+            self.assertTrue(reading.missing)
+            self.assertTrue(reading.problem)
+
+    def test_unique(self):
+        reading = parse_item("Modifiers\nBloody Pact\nAll Spells +4")
+        self.assertEqual("Item único: não pode ser rolado.", reading.problem)
+
+    def test_dungeon_button_offset(self):
+        image = Image.new("RGB", (1000, 800))
+        for i in range(6):
+            image.paste((90, 80, 58), (400, 160 + i * 57, 701, 161 + i * 57))
+        text = "\n".join(["T3 Boss Life: +39%"] * 6)
+        with patch.object(OCREngine, "extract_text", Mock(side_effect=["Reroll Mods", text])):
+            reading = auto(image, True, (-1920, 0))
+        self.assertEqual((701 - 74 - 1920, 160 + 285 + 24), reading.button)
+
+    @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")
+    def test_real_text(self):
+        for name, expected in EXPECTED.items():
+            with self.subTest(item=name):
+                reading = auto(screen(name))
+                self.assertEqual("", reading.problem)
+                self.assertEqual(parse_tooltip(expected.replace("|", "\n")), reading.modifiers)
+        self.assertIn("Item único", auto(screen("067")).problem)

@@ -16,6 +16,8 @@ class Reading:
     text: str = ""
     problem: str = ""
     button: tuple[int, int] | None = None
+    missing: bool = False  # a caixa não está na tela
+    confirmed: bool = False  # a fonte dispensa a segunda leitura
 
     def validate(self, dungeon, needs_tiers):
         if self.problem:
@@ -67,15 +69,17 @@ class JsonReader:
         doc = json.loads(raw, parse_float=Decimal)
         if not isinstance(doc, dict) or doc.get("kind") != self.kind:
             raise ValueError(f"Esperava uma leitura de {self.kind}.")
+        revision = doc.get("revision")
+        if type(revision) is int and revision == self.last_revision:
+            return Reading((), problem="Falta uma nova revisão após o reroll.", missing=True)
         stamp = doc.get("timestamp_ms")
         if type(stamp) is not int or not 0 <= time.time_ns() // 1_000_000 - stamp <= 3000:
             raise ValueError("Exportação sem data válida ou desatualizada.")
-        revision = doc.get("revision")
         if type(revision) is not int or (self.last_revision is not None and revision <= self.last_revision):
             raise ValueError("Falta uma nova revisão após o reroll.")
         if not isinstance(doc.get("modifiers"), list) or not isinstance(doc.get("implicits", []), list):
             raise ValueError("Listas de atributos inválidas.")
         result = Reading(tuple(map(decode_attribute, doc["modifiers"])),
-                         tuple(map(decode_attribute, doc.get("implicits", []))))
+                         tuple(map(decode_attribute, doc.get("implicits", []))), confirmed=True)
         self.last_revision = revision
         return result
