@@ -9,7 +9,8 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from src.config import UI_CONFIG, APP_VERSION
+from src.config import APP_VERSION, DEFAULT_HOTKEYS, THEME, UI_CONFIG
+from src.ui.components import CROSS, button, entry, font, icon_font, label, link
 
 
 class HotkeySettingsDialog:
@@ -29,19 +30,21 @@ class HotkeySettingsDialog:
         self.hotkey_vars = {}
         
         self.window = ctk.CTkToplevel(parent)
-        self.window.title("⚙️ Configurar Atalhos")
-        self.window.geometry("450x350")
+        self.window.title("Atalhos")
+        self.window.geometry("470x385")
+        self.window.configure(fg_color=THEME['window'])
         self.window.resizable(False, False)
         self.window.transient(parent)
         self.window.grab_set()
         
         # Centraliza
         self.window.update_idletasks()
-        x = (self.window.winfo_screenwidth() // 2) - 225
-        y = (self.window.winfo_screenheight() // 2) - 175
+        x = (self.window.winfo_screenwidth() // 2) - 235
+        y = (self.window.winfo_screenheight() // 2) - 192
         self.window.geometry(f"+{x}+{y}")
         
         # Inicializa variáveis
+        self.original = dict(current_hotkeys)
         for key, value in current_hotkeys.items():
             self.hotkey_vars[key] = tk.StringVar(value=value)
         
@@ -51,75 +54,41 @@ class HotkeySettingsDialog:
     
     def _build_ui(self):
         """Constrói a interface do diálogo."""
-        # Título
-        ctk.CTkLabel(
-            self.window, text="⚙️ Configurar Teclas de Atalho",
-            font=(UI_CONFIG['font_family'], 18, "bold")
-        ).pack(pady=(20, 5))
-        
-        ctk.CTkLabel(
-            self.window, text="Clique no campo e pressione a nova tecla",
-            font=(UI_CONFIG['font_family'], 11), text_color="gray60"
-        ).pack(pady=(0, 15))
-        
-        # Frame para os atalhos
-        hotkeys_frame = ctk.CTkFrame(self.window, fg_color="transparent")
-        hotkeys_frame.pack(fill="x", padx=30, pady=10)
-        
-        labels = {
-            'region': '🎯 Selecionar Região:',
-            'test': '🔍 Testar Captura:',
-            'start': '▶ Iniciar Automação:',
-            'stop': '⬛ Parar Automação:'
-        }
+        label(self.window, "Atalhos", 18, bold=True, anchor="w").pack(fill="x", padx=26, pady=(20, 2))
+        label(self.window, "Clique no campo e aperte a tecla. Use o X para deixar em branco,\nsem nenhuma tecla.",
+              12, color='muted', anchor="w", justify="left").pack(fill="x", padx=26, pady=(0, 10))
         
         self.entries = {}
+        for key_name, text in (('region', "Marcar área manual"), ('test', "Testar leitura"),
+                               ('start', "Iniciar"), ('stop', "Parar")):
+            row = ctk.CTkFrame(self.window, fg_color="transparent")
+            row.pack(fill="x", padx=26, pady=5)
+            label(row, text, 14, anchor="w").pack(side="left")
+            button(row, CROSS, lambda name=key_name: self.hotkey_vars[name].set(""), width=34,
+                   font=icon_font(12), fg_color="transparent", text_color=THEME['muted']).pack(side="right", padx=(6, 0))
+            field = entry(row, textvariable=self.hotkey_vars[key_name], width=130, font=font(14, True), justify="center")
+            field.pack(side="right")
+            field.bind('<KeyPress>', lambda e, kn=key_name, ent=field: self._capture_key(e, kn, ent))
+            self.entries[key_name] = field
         
-        for key_name, label_text in labels.items():
-            row_frame = ctk.CTkFrame(hotkeys_frame, fg_color="transparent")
-            row_frame.pack(fill="x", pady=8)
-            
-            ctk.CTkLabel(
-                row_frame, text=label_text,
-                font=(UI_CONFIG['font_family'], 12),
-                width=180, anchor="w"
-            ).pack(side="left")
-            
-            entry = ctk.CTkEntry(
-                row_frame, textvariable=self.hotkey_vars[key_name],
-                width=100, height=35, font=(UI_CONFIG['font_family'], 12, "bold"),
-                justify="center", border_color="gray50"
-            )
-            entry.pack(side="left", padx=10)
-            entry.bind('<KeyPress>', lambda e, kn=key_name, ent=entry: self._capture_key(e, kn, ent))
-            self.entries[key_name] = entry
+        quick = ctk.CTkFrame(self.window, fg_color="transparent")
+        quick.pack(fill="x", padx=20, pady=(8, 0))
+        link(quick, "Deixar todos em branco", self._clear_all).pack(side="left")
+        link(quick, "Voltar ao padrão", self._reset_defaults).pack(side="right")
         
-        # Botões
-        buttons_frame = ctk.CTkFrame(self.window, fg_color="transparent")
-        buttons_frame.pack(pady=25)
-        
-        ctk.CTkButton(
-            buttons_frame, text="✓ Salvar", command=self._save,
-            width=120, height=40, font=(UI_CONFIG['font_family'], 12, "bold"),
-            fg_color="#10b981", hover_color="#059669"
-        ).pack(side="left", padx=10)
-        
-        ctk.CTkButton(
-            buttons_frame, text="↺ Padrão", command=self._reset_defaults,
-            width=120, height=40, font=(UI_CONFIG['font_family'], 12, "bold"),
-            fg_color="gray40", hover_color="gray30"
-        ).pack(side="left", padx=10)
-        
-        ctk.CTkButton(
-            buttons_frame, text="Cancelar", command=self._on_close,
-            width=100, height=40, font=(UI_CONFIG['font_family'], 12),
-            fg_color="gray30", hover_color="gray20"
-        ).pack(side="left", padx=10)
+        buttons = ctk.CTkFrame(self.window, fg_color="transparent")
+        buttons.pack(fill="x", padx=26, pady=(16, 20))
+        button(buttons, "Salvar", self._save, height=40, font=font(14, True), text_color="white",
+               fg_color=THEME['start'], hover_color=THEME['start_hover']).pack(side="right")
+        button(buttons, "Cancelar", self._on_close, height=40, width=110).pack(side="right", padx=10)
     
     def _capture_key(self, event, key_name, entry):
         """Captura a tecla pressionada."""
         key = event.keysym
         if key in ['Escape', 'Return', 'Tab']:
+            return "break"
+        if key == 'BackSpace':
+            self.hotkey_vars[key_name].set("")
             return "break"
         
         # Formata a tecla
@@ -128,14 +97,14 @@ class HotkeySettingsDialog:
             formatted_key = key.upper()
         
         self.hotkey_vars[key_name].set(formatted_key)
-        entry.configure(border_color="#10b981")
-        self.window.after(500, lambda: entry.configure(border_color="gray50"))
+        entry.configure(border_color=THEME['ok'])
+        self.window.after(500, lambda: entry.configure(border_color=THEME['line']))
         return "break"
     
     def _save(self):
         """Salva os atalhos."""
-        # Verifica duplicatas
-        values = [v.get().upper() for v in self.hotkey_vars.values()]
+        # Verifica duplicatas. Mais de um pode ficar em branco.
+        values = [v.get().upper() for v in self.hotkey_vars.values() if v.get()]
         if len(values) != len(set(values)):
             messagebox.showwarning("Aviso", "Não pode haver atalhos duplicados!")
             return
@@ -149,16 +118,18 @@ class HotkeySettingsDialog:
     
     def _reset_defaults(self):
         """Restaura atalhos padrão."""
-        self.hotkey_vars['region'].set('F1')
-        self.hotkey_vars['test'].set('F3')
-        self.hotkey_vars['start'].set('F5')
-        self.hotkey_vars['stop'].set('F6')
+        for name, key in DEFAULT_HOTKEYS.items():
+            self.hotkey_vars[name].set(key)
+    
+    def _clear_all(self):
+        """Deixa o app sem atalhos."""
+        for variable in self.hotkey_vars.values():
+            variable.set("")
     
     def _on_close(self):
-        """Fecha o diálogo."""
-        result = {key: var.get().upper() for key, var in self.hotkey_vars.items()}
+        """Fecha sem mudar nada. Os atalhos anteriores voltam a funcionar."""
         self.window.destroy()
-        self.on_save(result)
+        self.on_save(self.original)
 
 
 class NewPresetDialog:

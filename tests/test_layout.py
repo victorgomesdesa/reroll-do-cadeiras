@@ -153,3 +153,55 @@ class App(unittest.TestCase):
         self.app.panel.hide()
         self.app.stop_automation()
         self.assertFalse(self.app.panel.visible)
+
+    def registered(self):
+        """Teclas que o app deixou ligadas no Windows."""
+        import src.app
+        src.app.keyboard.add_hotkey.reset_mock()
+        self.app.setup_global_hotkeys()
+        return [call.args[0] for call in src.app.keyboard.add_hotkey.call_args_list]
+
+    def dialog(self):
+        from src.ui.dialogs import HotkeySettingsDialog
+        saved = Mock()
+        dialog = HotkeySettingsDialog(self.root, self.app.hotkeys, saved)
+        self.addCleanup(lambda: dialog.window.winfo_exists() and dialog.window.destroy())
+        return dialog, saved
+
+    def test_blank_hotkeys_register_nothing(self):
+        before = self.app.hotkeys
+        skill = self.app.tab_skill_spam.hotkey_entry
+        self.addCleanup(lambda: (setattr(self.app, "hotkeys", before), self.app._update_hotkey_labels(),
+                                 skill.delete(0, "end"), skill.insert(0, "F8")))
+        self.assertEqual(["f1", "f3", "f7", "f6", "f8"], self.registered())
+        self.app.hotkeys = {**before, "start": "", "stop": ""}
+        self.assertEqual(["f1", "f3", "f8"], self.registered())
+        self.app.hotkeys = dict.fromkeys(before, "")
+        self.app.tab_skill_spam.load_data({"skills": [], "hotkey": ""})
+        self.assertEqual([], self.registered())
+        self.app._setup_local_hotkeys(True)
+        self.app._setup_local_hotkeys(False)
+        self.app._update_hotkey_labels()
+        self.app.show_page("values")
+        self.assertEqual("Iniciar", self.app.start_button.cget("text"))
+        self.assertEqual("Atalho Iniciar desligado", self.app.status_label.cget("text"))
+        self.app.save_config()
+        saved = self.config.save_config.call_args[0][0]
+        self.assertEqual(dict.fromkeys(before, ""), saved["hotkeys"])
+        self.assertEqual("", saved["skill_spam_config"]["hotkey"])
+
+    def test_dialog_accepts_blank_and_refuses_repeated(self):
+        with patch("src.ui.dialogs.messagebox"):
+            window, saved = self.dialog()
+            window.hotkey_vars["test"].set("F7")
+            window._save()
+            saved.assert_not_called()
+            window._clear_all()
+            window._save()
+            saved.assert_called_once_with(dict.fromkeys(("region", "test", "start", "stop"), ""))
+
+    def test_dialog_cancel_keeps_the_keys(self):
+        window, saved = self.dialog()
+        window._clear_all()
+        window._on_close()
+        saved.assert_called_once_with(self.app.hotkeys)

@@ -4,7 +4,7 @@ import tkinter as tk
 import customtkinter as ctk
 
 from src.config import THEME
-from src.ui.components import CHECK, CROSS, button, icon_font, label
+from src.ui.components import CHECK, CROSS, button, icon_font, label, with_key
 
 MARGIN = 16
 MAX_ROWS = 8
@@ -74,7 +74,7 @@ class Panel(tk.Toplevel):
         pass
 
     def start(self, limit, stop_key):
-        self.stop_button.configure(text=f"Parar ({stop_key})")
+        self.stop_button.configure(text=with_key("Parar", stop_key))
         self._fill("Lendo", "", [], "", running=True)
         self.count_label.configure(text=f"0 de {limit}")
         self.bar.set(0)

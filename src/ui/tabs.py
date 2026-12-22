@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from src.config import THEME, UI_CONFIG
 from src.ui.components import (
-    AttributeRow, PresetSelector, ReadingCard, entry, font, icon_font, label, link, segmented
+    AttributeRow, PresetSelector, ReadingCard, entry, font, icon_font, label, link, segmented, with_key
 )
 
 
@@ -83,7 +83,7 @@ class BaseTab:
         self.app.save_config()
 
     def update_instructions(self, hotkeys):
-        self.card.test_button.configure(text=f"Testar leitura ({hotkeys['test']})")
+        self.card.test_button.configure(text=with_key("Testar leitura", hotkeys['test']))
 
 
 class ValuesTab(BaseTab):
@@ -459,13 +459,15 @@ class SkillSpamTab:
         
         self.hotkey_entry = ctk.CTkEntry(
             hotkey_frame, width=100, height=35,
-            placeholder_text="F8",
+            placeholder_text="Nenhuma",
             font=(UI_CONFIG['font_family'], 11)
         )
         self.hotkey_entry.pack(side="left", padx=10, pady=15)
         self.hotkey_entry.insert(0, "F8")
         # Atualiza hotkeys quando o usuário sair do campo
         self.hotkey_entry.bind('<FocusOut>', lambda e: self.app.setup_global_hotkeys())
+        # Campo apagado desliga a tecla na hora
+        self.hotkey_entry.bind('<KeyRelease>', lambda e: self.get_hotkey() or self.app.setup_global_hotkeys())
         
         self.hotkey_btn = ctk.CTkButton(
             hotkey_frame, text="Capturar",
@@ -655,9 +657,10 @@ class SkillSpamTab:
             self.add_skill_row()
         
         # Carrega hotkey
-        if data.get('hotkey'):
+        if data.get('hotkey') is not None:  # vazio é uma escolha: sem tecla
             self.hotkey_entry.delete(0, 'end')
-            self.hotkey_entry.insert(0, data['hotkey'])
+            if data['hotkey']:
+                self.hotkey_entry.insert(0, data['hotkey'])
         
         # Carrega programa
         if data.get('program'):

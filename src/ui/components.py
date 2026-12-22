@@ -24,6 +24,11 @@ def icon_font(size=14):
     return (UI_CONFIG['icon_family'], size)
 
 
+def with_key(text, key):
+    """Texto de um botão com o atalho, se houver."""
+    return f"{text} ({key})" if key else text
+
+
 def label(parent, text="", size=13, bold=False, color='text', **kwargs):
     return ctk.CTkLabel(parent, text=text, font=font(size, bold), text_color=THEME[color], **kwargs)
 
