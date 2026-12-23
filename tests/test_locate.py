@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from src.attributes import parse_tooltip
+from src.attributes import parse_line, parse_tooltip
 from src.config import get_tesseract_path
 from src.ocr_engine import AutoReader, OCREngine, locate_items, parse_item
 
@@ -35,6 +35,9 @@ EXPECTED = {
            "T3 Added Elemental Damage +23",
     # Moldura levemente transparente: a borda sai (88, 79, 58) e (89, 79, 58).
     "101": "T7 All Attributes +49|T3 Added Duality Damage +20|T4 Health +858|T3 DoT Damage +73%|T4 Health On Hit +34",
+    # Cada leitura erra uma linha: a principal, o + de Energy Shield on Kill; a segunda, o T5.
+    "102": "T7 All Attributes +49|T4 Health +846|T3 Energy Shield on Kill +202|T3 Chill Chance +17%|"
+           "T5 Critical Damage +32%",
 }
 
 
@@ -85,14 +88,26 @@ class Locate(unittest.TestCase):
             return OCREngine()._read_mods(Image.new("RGB", (30, 30)))
 
     def test_second_reading_only_confirms(self):
-        first = "Modifiers\nT3 Health on Kill #205\nT5 Mana +90"
-        reading = self.second_reading(first, first.replace("#", "+"))
+        first = "Modifiers\nT3 Health on Kill ~205\nT5 Mana +90"
+        reading = self.second_reading(first, first.replace("~", "+"))
         self.assertEqual("", reading.problem)
         self.assertEqual(parse_tooltip("T3 Health on Kill +205\nT5 Mana +90"), reading.modifiers)
         for wrong in ("Modifiers\nT3 Health on Kill +206\nT5 Mana +90", "Modifiers\nT3 Health on Kill +205\nT5 Mana +98",
                       "Modifiers\nT3 Health on Kill +205\nT5 Nana +90", "Modifiers\nT3 Health on Kill +205", first, ""):
             with self.subTest(wrong=wrong):
                 self.assertTrue(self.second_reading(first, wrong).problem)
+
+    def test_each_reading_fixes_the_other(self):
+        reading = self.second_reading("Modifiers\nT3 Health on Kill ~205\nTS Mana +90",
+                                      "Modifiers\nT3 Health on Kill +205\n[5 Mana +90")
+        self.assertEqual("", reading.problem)
+        self.assertEqual(parse_tooltip("T3 Health on Kill +205\nT5 Mana +90"), reading.modifiers)
+
+    def test_hash_is_plus(self):
+        for text, expected in (("T3 Health on Kill #205", "T3 Health on Kill +205"), ("T4 Mana +#32%", "T4 Mana +32%")):
+            self.assertEqual(parse_line(expected), parse_line(text))
+        self.assertIsNone(parse_line("T3 Health on Kill #2#5"))
+        self.assertIsNone(parse_line("T3 Health on Kill #"))
 
     def test_good_reading_is_read_once(self):
         with patch.object(OCREngine, "extract_text", return_value="Modifiers\nT5 Mana +90") as read:
