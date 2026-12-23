@@ -124,6 +124,32 @@ class App(unittest.TestCase):
         for text in ("Health", "+742", "T5", "não atende", "Mana", "fora do alvo"):
             self.assertIn(text, texts)
 
+    def test_clear_reading(self):
+        self.app.show_page("values")
+        card = self.app.tab_values.card
+        card.show([("Health", "+742", "T5", "ok")])
+        self.root.update()
+        self.assertTrue(card.clear_button.winfo_manager())
+        card.clear_button.invoke()
+        self.root.update()
+        self.assertFalse(card.clear_button.winfo_manager())
+        self.assertNotIn("Health", self.texts(card.rows))
+        self.assertTrue(any("Nenhuma leitura" in text for text in self.texts(card.rows)))
+
+    def test_marking_replaces_the_last_reading(self):
+        self.app.show_page("values")
+        old, new = (Reading(parse_tooltip(text)) for text in ("T5 Health +742", "T3 Gold +22%"))
+        with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=old))):
+            self.app.test_capture_detailed()
+        self.app.region = (10, 10, 60, 60)
+        with patch("src.app.OCRReader") as reader:
+            reader.return_value.read_marked.return_value = new
+            self.app._read_marked("imagem", (0, 0))
+        reader.return_value.read_marked.assert_called_once_with("imagem", (0, 0))
+        texts = self.texts(self.app.tab_values.card.rows)
+        self.assertIn("Gold", texts)
+        self.assertNotIn("+742", texts)
+
     def test_incomplete_reading_is_not_compared(self):
         self.app.show_page("values")
         reading = Reading(parse_tooltip("T5 Health +842"), problem="Há linhas de Modifiers ilegíveis.")

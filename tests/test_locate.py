@@ -160,6 +160,23 @@ class Locate(unittest.TestCase):
         both = self.manual(screen("021", "102"), (850, 340, 1000, 420))
         self.assertEqual(expected, both.modifiers)
 
+    @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")
+    def test_marking_reads_the_marked_item(self):
+        """Com dois itens na tela, F1 lê o que mais ocupa a área, na própria imagem marcada."""
+        image = screen("021", "102")
+        for name, region in (("021", (320, 340, 560, 420)), ("102", (850, 340, 1000, 420)), ("102", (570, 330, 1090, 460))):
+            with self.subTest(item=name, region=region), patch("src.ocr_engine.capture", side_effect=AssertionError):
+                reading = OCRReader(tuple(v - 1920 if i % 2 == 0 else v for i, v in enumerate(region))).read_marked(
+                    image, (-1920, 0))
+                self.assertEqual("", reading.problem)
+                self.assertEqual(parse_tooltip(EXPECTED[name].replace("|", "\n")), reading.modifiers)
+
+    def test_marking_outside_never_reads_another_item(self):
+        with patch.object(OCREngine, "extract_text", return_value="lixo da tela"):
+            reading = OCRReader((20, 20, 90, 90)).read_marked(screen("021"), (0, 0))
+        self.assertEqual((), reading.modifiers)
+        self.assertIn("área marcada", reading.problem)
+
     def test_marked_area_without_item(self):
         with patch.object(OCREngine, "extract_text", return_value="lixo da tela"):
             reading = self.manual(screen(), (20, 20, 90, 90))

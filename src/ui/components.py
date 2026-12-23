@@ -90,14 +90,20 @@ class ReadingCard:
         label(head, "Última leitura", bold=True).pack(side="left")
         self.test_button = link(head, "Testar leitura", on_test)
         self.test_button.pack(side="right")
+        self.clear_button = link(head, "Limpar", self.clear)
         self.rows = ctk.CTkFrame(self.frame, fg_color="transparent")
         self.rows.pack(fill="x", padx=14, pady=(0, 12))
+        self.clear()
+
+    def clear(self):
         self.show([], "Nenhuma leitura ainda. Teste sem clicar antes de iniciar.")
+        self.clear_button.pack_forget()
 
     def show(self, rows, note="", color='muted'):
         """rows: (nome, valor, tier, estado), com estado "ok", "bad", "" (fora do alvo) ou None (não comparado)."""
         for child in self.rows.winfo_children():
             child.destroy()
+        self.clear_button.pack(side="right", padx=(0, 12))
         for name, value, tier, state in rows:
             mark, text, state_color = self.STATES[state]
             row = ctk.CTkFrame(self.rows, fg_color="transparent")
