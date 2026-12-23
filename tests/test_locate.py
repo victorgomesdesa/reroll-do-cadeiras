@@ -3,11 +3,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from PIL import Image
+from PIL import Image, ImageEnhance
 
 from src.attributes import parse_line, parse_tooltip
 from src.config import get_tesseract_path
-from src.ocr_engine import AutoReader, OCREngine, locate_items, parse_item
+from src.ocr_engine import SIDE, AutoReader, OCREngine, locate_items, parse_item
 
 FIXTURES = Path(__file__).parent / "fixtures" / "itens"
 EXPECTED = {
@@ -108,6 +108,31 @@ class Locate(unittest.TestCase):
             self.assertEqual(parse_line(expected), parse_line(text))
         self.assertIsNone(parse_line("T3 Health on Kill #2#5"))
         self.assertIsNone(parse_line("T3 Health on Kill #"))
+
+    def test_unreadable_tier(self):
+        for text, expected in (("T?7 Mana Percent +22%", "T7 Mana Percent +22%"), ("I T3 Experience +7%", "T3 Experience +7%"),
+                               ("| T3 Gold +22%", "T3 Gold +22%")):
+            self.assertEqual(parse_line(expected), parse_line(text))
+        self.assertIsNone(parse_line("T& Movement Speed +72%"))
+        first = "Modifiers\nT3 Gold +22%\nT? Mana Percent +22%"
+        reading = self.second_reading(first, first.replace("T?", "T7"))
+        self.assertEqual("", reading.problem)
+        self.assertEqual(7, reading.modifiers[1].tier)
+        for wrong in (first, first.replace("T?", "T7").replace("Percent +22", "Percent +27"), first.replace("T? ", "")):
+            with self.subTest(wrong=wrong):
+                self.assertTrue(self.second_reading(first, wrong).problem)
+
+    @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")
+    def test_bright_tooltip(self):
+        """Mais claro, o OCR via a borda lateral como | ou I e o T7 como T?."""
+        for name in ("060", "061", "065", "100", "101", "102"):
+            with self.subTest(item=name):
+                image = Image.open(FIXTURES / f"{name}.png").convert("RGB")
+                left, top, right, bottom = max(locate_items(image)[0], key=lambda b: b[3] - b[1])
+                bright = ImageEnhance.Brightness(image).enhance(1.6)
+                reading = OCREngine()._read_mods(bright.crop((left + SIDE, top + 1, right - SIDE, bottom)))
+                self.assertEqual("", reading.problem)
+                self.assertEqual(parse_tooltip(EXPECTED[name].replace("|", "\n")), reading.modifiers)
 
     def test_good_reading_is_read_once(self):
         with patch.object(OCREngine, "extract_text", return_value="Modifiers\nT5 Mana +90") as read:

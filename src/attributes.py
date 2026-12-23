@@ -42,6 +42,7 @@ class Attribute:
 
 NUMBER = r"[+-]?\s*\d+(?:[.,]\d+)?"
 NAME = r"[^\W\d_][^\W\d_]*(?:[ '&’/-]+[^\W\d_]+)*"
+BAD_TIER = re.compile(r"^\W*t[^\w\s](?=\s)", re.I)  # T? ou T&: há um tier, mas ilegível
 TIER = re.compile(r"(?<!\w)[\[(]?\s*t(?:ier)?\s*[:#]?\s*(\d{1,2})(?!\d)\s*[\])]?", re.I)
 END_VALUE = re.compile(rf"(?P<name>{NAME})(?:\s*[:=]\s*|\s+|(?=[+-]))(?P<num>{NUMBER})\s*(?P<pct>%?)")
 START_VALUE = re.compile(rf"(?P<num>{NUMBER})\s*(?P<pct>%?)\s*(?P<name>{NAME})")
@@ -49,9 +50,13 @@ START_VALUE = re.compile(rf"(?P<num>{NUMBER})\s*(?P<pct>%?)\s*(?P<name>{NAME})")
 
 def parse_line(line, *, dungeon=False):
     line = normalize(line).strip(" •·|★◆♦*")
+    line = re.sub(r"^[il|!\[\]]\s*(?=t[\ds?]+\s)", "", line)  # borda lateral da moldura
     line = re.sub(r"^ts(?=\s)", "t5", line)
+    line = re.sub(r"^t(?:\?7|7\?)(?=\s)", "t7", line)
     # O jogo não usa #: antes do valor final, é o + lido errado.
     line = re.sub(r"\s\+?#\s*(?=\d+(?:[.,]\d+)?\s*%?$)", " +", line)
+    if BAD_TIER.match(line):
+        return None
     tags = list(TIER.finditer(line))
     if len(tags) > 1:
         return None
