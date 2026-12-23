@@ -349,8 +349,12 @@ class WaitForChange(RerollCase):
         self.assertEqual(1, self.clicks())
 
     def test_illegible_after_click(self):
+        self.assertTrue(self.items(self.bad, self.illegible, self.good, self.good)[0])
+        self.assertEqual(1, self.clicks())
+
+    def test_still_illegible_after_click(self):
         with self.assertRaisesRegex(ValueError, "ilegível"):
-            self.items(self.bad, self.illegible, self.good, self.good)
+            self.items(self.bad, *[self.illegible] * 9)
         self.assertEqual(1, self.clicks())
 
     def test_stop_while_waiting(self):

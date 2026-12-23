@@ -85,7 +85,9 @@ class AutomationEngine:
             reading = reader.read()
             if self.cancelled.is_set():
                 return None
-            if not reading.missing:
+            # Uma leitura ruim logo após o clique pode ser o jogo redesenhando o item: lê de novo até o prazo.
+            retry = reading.problem and monotonic() < deadline
+            if not reading.missing and not retry:
                 reading.validate(dungeon, needs_tiers)
                 if reading.modifiers != previous:
                     break

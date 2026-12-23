@@ -17,7 +17,7 @@ Se o ambiente já estiver preparado, basta a última linha. Para OCR, use Tesser
 ## Primeiro teste sem gastar recursos
 
 1. Escolha **Item** ou **Dungeon** no menu e deixe a leitura em **Automático**. No jogo, deixe o mouse sobre o item ou abra o Dungeon Master.
-2. O programa procura a caixa na janela do VisionOT, em qualquer monitor. Deixe a janela visível e só um item aberto. Se a caixa não for encontrada, pressione **F1** e arraste para marcar a área; a leitura passa para **Área manual**. Essa opção fica em **Ajustes**. Itens e dungeons têm áreas independentes.
+2. O programa procura a caixa na janela do VisionOT, em qualquer monitor. Deixe a janela visível e só um item aberto. Se a caixa não for encontrada, pressione **F1** e arraste para marcar a área; a leitura passa para **Área manual**. Essa opção fica em **Ajustes**. Itens e dungeons têm áreas independentes. Para itens, basta a área encostar na caixa: o programa lê a caixa inteira.
 3. Volte ao jogo e pressione **F3**. O painel mostra a leitura e o que atende ao alvo. O teste não clica. Se faltar uma linha, não use F5.
 4. Configure o intervalo e o limite de rerolls. Com o VisionOT em primeiro plano, use **F5** para iniciar e **F6** para parar. Os atalhos podem ser trocados em **Ajustes** ou deixados em branco, para o app ficar aberto sem reagir a nenhuma tecla. A tecla do Skill Spam fica na tela dele e também pode ser apagada. As regras são fixadas no início de cada execução.
 5. Ao iniciar, a janela é minimizada e um painel pequeno aparece no canto do jogo mais distante do mouse, com o contador, os alvos e o motivo da parada. Ele não tira o foco do jogo. Arraste-o pela faixa de cima se precisar; ele não deve cobrir o item.
