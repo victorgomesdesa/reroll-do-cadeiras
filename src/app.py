@@ -1179,7 +1179,7 @@ class GameAutomation:
                 ))
             elif result.get('error'):
                 self.root.after(0, lambda: messagebox.showerror(
-                    "Erro", f"Erro: {result['error']}"
+                    "Atualização", result['error']
                 ))
             else:
                 self.root.after(0, lambda: messagebox.showinfo(

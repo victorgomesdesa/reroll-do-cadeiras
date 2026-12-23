@@ -2,6 +2,8 @@
 Módulo de auto-atualização via GitHub Releases.
 Gerencia verificação e instalação de atualizações.
 """
+import ssl
+import urllib.error
 import urllib.request
 import json
 import os
@@ -13,6 +15,36 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.config import APP_VERSION, GITHUB_REPO
+
+
+CERTIFICATE_ERROR = ("O Windows não confirmou a segurança da conexão com o GitHub.\n\n"
+                     "Confira a data e a hora do computador e tente de novo. Se continuar, "
+                     "baixe a nova versão pelo navegador.")
+
+
+def is_certificate_error(error):
+    return isinstance(getattr(error, "reason", error), ssl.SSLCertVerificationError)
+
+
+def open_url(request, timeout):
+    """Abre o endereço com o certificado sempre verificado.
+
+    O Python só conhece as raízes já guardadas no Windows, que baixa as demais quando um programa dele precisa.
+    Se faltar uma, o curl do Windows faz o mesmo pedido para ela ser baixada, e a conexão é refeita.
+    """
+    try:
+        return urllib.request.urlopen(request, timeout=timeout, context=ssl.create_default_context())
+    except urllib.error.URLError as error:
+        if not is_certificate_error(error):
+            raise
+    curl = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "curl.exe")
+    try:
+        subprocess.run([curl, "-sIL", "-o", "NUL", "--max-time", "15", request.full_url], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        pass  # sem o curl, a nova tentativa mostra o erro original
+    return urllib.request.urlopen(request, timeout=timeout, context=ssl.create_default_context())
 
 
 class AutoUpdater:
@@ -35,7 +67,7 @@ class AutoUpdater:
                 self.update_url,
                 headers={'User-Agent': 'RerollDoCadeiras-Updater'}
             )
-            with urllib.request.urlopen(req, timeout=10) as response:
+            with open_url(req, 10) as response:
                 data = json.loads(response.read().decode())
             
             latest_version = data.get('tag_name', '').lstrip('v')
@@ -60,7 +92,7 @@ class AutoUpdater:
             
         except Exception as e:
             print(f"Erro ao verificar atualizações: {e}")
-            return {'available': False, 'error': str(e)}
+            return {'available': False, 'error': CERTIFICATE_ERROR if is_certificate_error(e) else str(e)}
     
     def _is_newer_version(self, remote_version):
         """
@@ -101,7 +133,7 @@ class AutoUpdater:
                 headers={'User-Agent': 'RerollDoCadeiras-Updater'}
             )
             
-            with urllib.request.urlopen(req, timeout=60) as response:
+            with open_url(req, 60) as response:
                 total_size = int(response.headers.get('Content-Length', 0))
                 downloaded = 0
                 chunk_size = 65536  # 64KB chunks para download mais rápido

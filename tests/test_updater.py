@@ -1,12 +1,54 @@
 """Script que troca o executável e reabre o app."""
 import os
 import re
+import ssl
 import subprocess
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
+from unittest.mock import Mock, patch
 
-from src.updater import AutoUpdater
+from src.updater import CERTIFICATE_ERROR, AutoUpdater, open_url
+
+
+class Certificate(unittest.TestCase):
+    MISSING = urllib.error.URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+
+    def open(self, *results):
+        request = urllib.request.Request("https://example.com/a")
+        with patch("urllib.request.urlopen", side_effect=results) as opened, patch("subprocess.run") as run:
+            try:
+                return open_url(request, 5), opened, run
+            except urllib.error.URLError as error:
+                return error, opened, run
+
+    def test_missing_root_is_fetched_by_windows(self):
+        page = Mock()
+        result, opened, run = self.open(self.MISSING, page)
+        self.assertIs(page, result)
+        command = run.call_args.args[0]
+        self.assertTrue(command[0].lower().endswith(r"system32\curl.exe"))
+        self.assertEqual("https://example.com/a", command[-1])
+        self.assertNotIn("-k", command)
+        contexts = [call.kwargs["context"] for call in opened.call_args_list]
+        self.assertIsNot(*contexts)  # o novo contexto relê as raízes
+        for context in contexts:
+            self.assertEqual(ssl.CERT_REQUIRED, context.verify_mode)
+            self.assertTrue(context.check_hostname)
+
+    def test_still_refuses_a_bad_certificate(self):
+        self.assertIs(self.MISSING, self.open(self.MISSING, self.MISSING)[0])
+
+    def test_other_errors_do_not_retry(self):
+        _, opened, run = self.open(urllib.error.URLError("sem rede"))
+        opened.assert_called_once()
+        run.assert_not_called()
+
+    def test_clear_message(self):
+        with patch("src.updater.open_url", side_effect=self.MISSING):
+            self.assertEqual(CERTIFICATE_ERROR, AutoUpdater("1.2.7", "x/y").check_for_updates()["error"])
 
 
 class UpdateBatch(unittest.TestCase):
