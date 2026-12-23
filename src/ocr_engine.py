@@ -14,6 +14,7 @@ from src.readers import Reading
 from src.window import capture, find_game
 
 
+UNIQUE = "Item único: não pode ser rolado."
 SIDE = 3  # colunas da borda lateral, que o OCR lê como | ou I
 # Traços horizontais dourados das bordas do VisionOT em escala nativa. A cor é (90, 80, 58), com folga
 # de 5 tons porque o jogo às vezes desenha a moldura um pouco transparente sobre o cenário.
@@ -96,13 +97,20 @@ def read_lines(text):
 
 def lines_problem(text, complete, message):
     if any(normalize(line).strip("- :|") in UNIQUE_MODS for line in text.splitlines()):
-        return "Item único: não pode ser rolado."
+        return UNIQUE
     return "" if complete else message
+
+
+def header(line):
+    """O título da seção, mesmo com restos do cenário em volta, ou a própria linha normalizada."""
+    line = normalize(line)
+    found = re.search(r"\b(modifiers|implicits)\b", line)
+    return found[1] if found and not re.search(r"\d", line) else line.strip("-—_ :|")
 
 
 def parse_item(text):
     lines = text.splitlines()
-    headers = [normalize(line).strip("-—_ :|") for line in lines]
+    headers = [header(line) for line in lines]
     if "modifiers" not in headers:
         if "implicits" in headers or re.search(r"quality:|item level|requirement:", text, re.I):
             return Reading((), text=text, problem="Seção Modifiers ausente.")
@@ -154,10 +162,13 @@ class OCREngine:
             return replace(result, problem="Contagem de linhas diferente da altura de Modifiers.")
         return result
 
-    def read_window_item(self, image):
-        """Lê só Modifiers do único tooltip aberto na janela do jogo."""
+    def read_window_item(self, image, near=None):
+        """Lê só Modifiers do único tooltip aberto na janela do jogo. Com mais de um, vale o que toca em near."""
         image = image.convert("RGB")
         items = locate_items(image)
+        if near and len(items) > 1:
+            items = [item for item in items if item[0][0] < near[2] and item[0][2] > near[0]
+                     and item[0][1] < near[3] and item[-1][3] > near[1]] or items
         if not items:
             return Reading((), problem="Nenhum item aberto. Deixe o mouse sobre o item.", missing=True)
         if len(items) > 1:
@@ -237,10 +248,28 @@ class OCRReader:
         self.dungeon = dungeon
         self.engine = OCREngine()
 
+    def _read_item(self):
+        """Lê a moldura inteira do item aberto. A área marcada só é lida se nenhuma for encontrada."""
+        try:
+            area = find_game()
+        except ValueError:
+            pass  # sem a janela do jogo, resta a área
+        else:
+            left, top, right, bottom = self.region
+            near = (left - area[0], top - area[1], right - area[0], bottom - area[1])
+            reading = self.engine.read_window_item(capture(area), near)
+            if not reading.missing:
+                return reading
+        reading = self.engine.read_item(self.engine.capture_region(self.region))
+        if not reading.problem or reading.problem == UNIQUE:
+            return reading
+        return replace(reading, missing=True, problem="Item não encontrado na área marcada. Deixe o mouse sobre "
+                       "ele ou, em Ajustes, troque a Leitura para Automático.")
+
     def read(self):
-        image = self.engine.capture_region(self.region)
         if not self.dungeon:
-            return self.engine.read_item(image)
+            return self._read_item()
+        image = self.engine.capture_region(self.region)
         return shift_button(self.engine.read_dungeon(image), self.region)
 
 

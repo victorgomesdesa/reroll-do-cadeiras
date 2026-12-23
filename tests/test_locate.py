@@ -7,7 +7,7 @@ from PIL import Image, ImageEnhance
 
 from src.attributes import parse_line, parse_tooltip
 from src.config import get_tesseract_path
-from src.ocr_engine import SIDE, AutoReader, OCREngine, locate_items, parse_item
+from src.ocr_engine import SIDE, AutoReader, OCREngine, OCRReader, locate_items, parse_item
 
 FIXTURES = Path(__file__).parent / "fixtures" / "itens"
 EXPECTED = {
@@ -138,6 +138,37 @@ class Locate(unittest.TestCase):
         with patch.object(OCREngine, "extract_text", return_value="Modifiers\nT5 Mana +90") as read:
             self.assertEqual("", OCREngine()._read_mods(Image.new("RGB", (30, 30))).problem)
         read.assert_called_once()
+
+    def manual(self, image, region, game=(0, 0)):
+        x, y = game
+        def grab(box):
+            return image.crop((box[0] - x, box[1] - y, box[2] - x, box[3] - y))
+        with patch("src.ocr_engine.find_game", return_value=(x, y, x + image.width, y + image.height)), \
+                patch("src.ocr_engine.capture", side_effect=grab):
+            return OCRReader(region).read()
+
+    @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")
+    def test_marked_area_reads_the_whole_item(self):
+        """A área só indica o item: cortar a moldura ou marcar outro lugar não perde linhas."""
+        expected = parse_tooltip(EXPECTED["102"].replace("|", "\n"))
+        for region in ((360, 350, 500, 400), (250, 340, 700, 520), (20, 20, 90, 90)):
+            with self.subTest(region=region):
+                shifted = tuple(v - 1920 if i % 2 == 0 else v for i, v in enumerate(region))
+                reading = self.manual(screen("102"), shifted, (-1920, 0))
+                self.assertEqual("", reading.problem)
+                self.assertEqual(expected, reading.modifiers)
+        both = self.manual(screen("021", "102"), (850, 340, 1000, 420))
+        self.assertEqual(expected, both.modifiers)
+
+    def test_marked_area_without_item(self):
+        with patch.object(OCREngine, "extract_text", return_value="lixo da tela"):
+            reading = self.manual(screen(), (20, 20, 90, 90))
+        self.assertTrue(reading.missing)
+        self.assertIn("Automático", reading.problem)
+
+    def test_header_with_leftovers(self):
+        reading = parse_item("mS ; Modifiers he\nT3 Mana +443")
+        self.assertEqual(("", 1), (reading.problem, len(reading.modifiers)))
 
     def test_unique(self):
         reading = parse_item("Modifiers\nBloody Pact\nAll Spells +4")
