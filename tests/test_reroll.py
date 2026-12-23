@@ -335,8 +335,40 @@ class WaitForChange(RerollCase):
         self.assertEqual(1, self.clicks())
 
     def test_never_changes(self):
+        with self.assertRaisesRegex(ValueError, "igual em 5 rolls seguidos"):
+            self.items(*[self.bad] * 99, limit=50)
+        self.assertEqual(5, self.clicks())
+
+    def test_same_roll_again_keeps_rolling(self):
+        """O material foi usado e o sorteio saiu igual."""
+        def rolls():
+            for item in (self.bad, self.bad, self.bad, self.other_bad, self.other_bad, self.good):
+                clicks = self.clicks()
+                while self.clicks() == clicks:
+                    yield item
+        self.assertEqual((True, "Alvo encontrado após 5 reroll(s)."), self.roll(rolls()))
+        self.assertEqual(5, self.clicks())
+
+    def roll(self, readings):
+        self.pyautogui.position.return_value = (100, 200)
+        self.reader.read.side_effect = readings
+        return self.engine._loop("t7", self.reader, criteria("t7", {"mode": "ANY"}), 0, 0, 20)
+
+    def test_same_count_restarts_after_a_change(self):
+        def rolls():
+            for item in [self.bad] * 5 + [self.other_bad] * 5 + [self.good]:
+                clicks = self.clicks()
+                while self.clicks() == clicks:
+                    yield item
+        self.assertTrue(self.roll(rolls())[0])
+
+    def test_same_roll_counts_for_the_limit(self):
+        self.assertFalse(self.items(*[self.bad] * 99, limit=2)[0])
+        self.assertEqual(2, self.clicks())
+
+    def test_stale_json_never_clicks_again(self):
         with self.assertRaisesRegex(ValueError, "não mudou em 3 segundos"):
-            self.items(*[self.bad] * 9)
+            self.items(*[replace(self.bad, confirmed=True)] * 9)
         self.assertEqual(1, self.clicks())
 
     def test_disagreement(self):

@@ -10,6 +10,7 @@ from src.readers import Reader
 from src.window import is_game_title
 
 CHANGE_LIMIT = 3  # segundos à espera do novo roll
+SAME_LIMIT = 5  # rolls seguidos com o item igual: menos que isso pode ser sorteio repetido
 
 
 def check_window(point):
@@ -77,7 +78,11 @@ class AutomationEngine:
             self.app.show_progress(mode, reading.modifiers, criteria, attempts, limit)
 
     def _wait_change(self, reader, previous, dungeon, needs_tiers, delay):
-        """Só devolve um roll novo lido duas vezes. None significa cancelado."""
+        """Só devolve um roll novo lido duas vezes. None significa cancelado.
+
+        O item pode sair igual: se nada mudou até o prazo, devolve a mesma leitura. Na dungeon, com seis mods,
+        e no JSON, que pode ter parado de ser gravado, isso é tratado como erro.
+        """
         if self.cancelled.wait(delay):
             return None
         deadline = monotonic() + CHANGE_LIMIT
@@ -92,6 +97,8 @@ class AutomationEngine:
                 if reading.modifiers != previous:
                     break
             if monotonic() >= deadline:
+                if not (reading.missing or reading.confirmed or dungeon):
+                    return reading
                 raise ValueError(f"O roll não mudou em {CHANGE_LIMIT} segundos. "
                                  "Confira se há recursos e se o material está selecionado.")
             if self.cancelled.wait(0.05):
@@ -108,7 +115,7 @@ class AutomationEngine:
     def _loop(self, mode, reader, criteria, delay, click_delay, limit):
         dungeon = mode == "dungeon"
         needs_tiers = any(rule.tier is not None for rule in criteria.rules)
-        previous = None
+        previous, same = None, 0
         target = None if dungeon else tuple(pyautogui.position())
         for attempts in range(limit + 1):
             if self.cancelled.is_set():
@@ -120,6 +127,10 @@ class AutomationEngine:
                 if reading is None:
                     break
             reading.validate(dungeon, needs_tiers)
+            same = same + 1 if reading.modifiers == previous else 0
+            if same == SAME_LIMIT:
+                raise ValueError(f"O item continuou igual em {SAME_LIMIT} rolls seguidos. "
+                                 "Confira se há recursos e se o material está selecionado.")
             found, message = criteria.check(reading.modifiers)
             if self.cancelled.is_set():
                 break
