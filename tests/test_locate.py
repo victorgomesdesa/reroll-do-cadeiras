@@ -33,6 +33,8 @@ EXPECTED = {
     # A leitura principal troca o + de Health on Kill por #.
     "100": "T3 Critical Damage +17%|T3 DoT Damage +69%|T7 All Attributes +49|T3 Health on Kill +205|"
            "T3 Added Elemental Damage +23",
+    # Moldura levemente transparente: a borda sai (88, 79, 58) e (89, 79, 58).
+    "101": "T7 All Attributes +49|T3 Added Duality Damage +20|T4 Health +858|T3 DoT Damage +73%|T4 Health On Hit +34",
 }
 
 
@@ -56,6 +58,15 @@ class Locate(unittest.TestCase):
             with self.subTest(item=path.stem):
                 self.assertEqual(1, len(locate_items(Image.open(path).convert("RGB"))))
                 self.assertEqual(1, len(locate_items(screen(path.stem))))
+
+    def test_translucent_border(self):
+        for path in FIXTURES.glob("*.png"):
+            item = Image.open(path).convert("RGB")
+            expected = locate_items(item)
+            for color in ("black", "white", "red", "blue"):
+                with self.subTest(item=path.stem, color=color):
+                    mixed = Image.blend(item, Image.new("RGB", item.size, color), 0.02)
+                    self.assertEqual(expected, locate_items(mixed))
 
     def test_two_tooltips(self):
         reading = auto(screen("021", "058"))
