@@ -14,8 +14,9 @@ from src.readers import Reading
 from src.window import capture, find_game
 
 
-# Traços horizontais dourados das bordas do VisionOT em escala nativa.
-BORDER = re.compile(b"(?:\x5a\x50\x3a){120,}")
+# Traços horizontais dourados das bordas do VisionOT em escala nativa. A cor é (90, 80, 58), com folga
+# de 5 tons porque o jogo às vezes desenha a moldura um pouco transparente sobre o cenário.
+BORDER = re.compile(rb"(?:[\x55-\x5f][\x4b-\x55][\x35-\x3f]){120,}")
 
 
 def borders(image):
