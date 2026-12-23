@@ -7,13 +7,14 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageOps
 
-from src.attributes import normalize, parse_line, parse_tooltip
+from src.attributes import BAD_TIER, TIER, normalize, parse_line, parse_tooltip
 from src.catalog import UNIQUE_MODS
 from src.config import get_tesseract_path
 from src.readers import Reading
 from src.window import capture, find_game
 
 
+SIDE = 3  # colunas da borda lateral, que o OCR lê como | ou I
 # Traços horizontais dourados das bordas do VisionOT em escala nativa. A cor é (90, 80, 58), com folga
 # de 5 tons porque o jogo às vezes desenha a moldura um pouco transparente sobre o cenário.
 BORDER = re.compile(rb"(?:[\x55-\x5f][\x4b-\x55][\x35-\x3f]){120,}")
@@ -67,6 +68,7 @@ def combine(first, second):
     """Completa as linhas que a primeira leitura não entendeu com as da segunda.
 
     Só vale com as mesmas linhas, os mesmos números na linha trocada e nenhuma discordância nas demais.
+    Se o tier da primeira saiu ilegível, vale o da segunda e só o resto é comparado.
     """
     pairs = [[line for line in text.splitlines() if line.strip()] for text in (first, second)]
     if len(pairs[0]) != len(pairs[1]):
@@ -77,7 +79,9 @@ def combine(first, second):
         if mod and other and mod != other:
             return None
         if not mod and other:
-            if re.findall(r"\d+", a) != re.findall(r"\d+", b):
+            bad_tier = BAD_TIER.match(a)
+            rest = TIER.sub("", b, count=1) if bad_tier else b
+            if (bad_tier and other.tier is None) or re.findall(r"\d+", a) != re.findall(r"\d+", rest):
                 return None
             a = b
         lines.append(a)
@@ -98,7 +102,7 @@ def lines_problem(text, complete, message):
 
 def parse_item(text):
     lines = text.splitlines()
-    headers = [normalize(line).strip("- :|") for line in lines]
+    headers = [normalize(line).strip("-—_ :|") for line in lines]
     if "modifiers" not in headers:
         if "implicits" in headers or re.search(r"quality:|item level|requirement:", text, re.I):
             return Reading((), text=text, problem="Seção Modifiers ausente.")
@@ -133,7 +137,7 @@ class OCREngine:
     def _read_mods(self, image):
         """Lê uma moldura. None se não for a de Modifiers."""
         text = self.extract_text(prepare(image))
-        if not normalize(text).startswith("modifiers"):
+        if not re.match(r"[\W_]*modifiers", normalize(text)):
             return None
         first = parse_item(text)
         if first.problem and first.modifiers:
@@ -161,7 +165,7 @@ class OCREngine:
         for left, top, right, bottom in sorted(items[0], key=lambda b: b[1] - b[3]):
             if bottom - top < 35:
                 break
-            result = self._read_mods(image.crop((left, top + 1, right, bottom)))
+            result = self._read_mods(image.crop((left + SIDE, top + 1, right - SIDE, bottom)))
             if result:
                 return self._check_height(result, bottom - top)
         return Reading((), problem="Este item não tem Modifiers legíveis.")
@@ -173,10 +177,10 @@ class OCREngine:
             for top, bottom, following, end in zip(ys, ys[1:], ys[2:], ys[3:]):
                 if bottom - top < 35 or not 2 <= following - bottom <= 9 or end - following < 35:
                     continue
-                mods = self._read_mods(image.crop((left, following + 1, right, end)))
+                mods = self._read_mods(image.crop((left + SIDE, following + 1, right - SIDE, end)))
                 if not mods:
                     continue
-                imp = image.crop((left, top + 1, right, bottom))
+                imp = image.crop((left + SIDE, top + 1, right - SIDE, bottom))
                 result = parse_item(self.extract_text(prepare(imp)) + "\n" + mods.text)
                 return self._check_height(result, end - following)
         # F1 também pode selecionar somente o bloco Modifiers.
