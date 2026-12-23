@@ -63,15 +63,25 @@ def prepare_gray(image, filter=Image.Resampling.LANCZOS):
     return ImageOps.grayscale(image).resize((image.width * 3, image.height * 3), filter)
 
 
-def numbers(text):
-    """Os números de cada linha, na ordem."""
-    return [re.findall(r"\d+", line) for line in text.splitlines() if line.strip()]
+def combine(first, second):
+    """Completa as linhas que a primeira leitura não entendeu com as da segunda.
 
-
-def confirms(second, first):
-    """A segunda leitura só vale completa, com os mesmos números e as mesmas linhas já entendidas."""
-    return (not second.problem and numbers(second.text) == numbers(first.text)
-            and all(attr in second.modifiers for attr in first.modifiers))
+    Só vale com as mesmas linhas, os mesmos números na linha trocada e nenhuma discordância nas demais.
+    """
+    pairs = [[line for line in text.splitlines() if line.strip()] for text in (first, second)]
+    if len(pairs[0]) != len(pairs[1]):
+        return None
+    lines = []
+    for a, b in zip(*pairs):
+        mod, other = parse_line(a), parse_line(b)
+        if mod and other and mod != other:
+            return None
+        if not mod and other:
+            if re.findall(r"\d+", a) != re.findall(r"\d+", b):
+                return None
+            a = b
+        lines.append(a)
+    return "\n".join(lines)
 
 
 def read_lines(text):
@@ -128,8 +138,9 @@ class OCREngine:
         first = parse_item(text)
         if first.problem and first.modifiers:
             for filter in (Image.Resampling.LANCZOS, Image.Resampling.BICUBIC):
-                second = parse_item(self.extract_text(prepare_gray(image, filter)))
-                if confirms(second, first):
+                text = combine(first.text, self.extract_text(prepare_gray(image, filter)))
+                second = parse_item(text) if text else first
+                if not second.problem:
                     return second
         return first
 

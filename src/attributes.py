@@ -50,6 +50,8 @@ START_VALUE = re.compile(rf"(?P<num>{NUMBER})\s*(?P<pct>%?)\s*(?P<name>{NAME})")
 def parse_line(line, *, dungeon=False):
     line = normalize(line).strip(" •·|★◆♦*")
     line = re.sub(r"^ts(?=\s)", "t5", line)
+    # O jogo não usa #: antes do valor final, é o + lido errado.
+    line = re.sub(r"\s\+?#\s*(?=\d+(?:[.,]\d+)?\s*%?$)", " +", line)
     tags = list(TIER.finditer(line))
     if len(tags) > 1:
         return None
