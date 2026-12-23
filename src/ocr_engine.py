@@ -52,6 +52,13 @@ def locate_items(image):
     return found
 
 
+def overlap(item, area):
+    """Pixels do tooltip dentro da área (esquerda, topo, direita, base)."""
+    width = min(item[0][2], area[2]) - max(item[0][0], area[0])
+    height = min(item[-1][3], area[3]) - max(item[0][1], area[1])
+    return max(width, 0) * max(height, 0)
+
+
 def prepare(image, low=65, high=190):
     # O maior canal preserva tiers vermelhos, roxos e amarelos em fundo escuro.
     red, green, blue = image.convert("RGB").split()
@@ -162,13 +169,19 @@ class OCREngine:
             return replace(result, problem="Contagem de linhas diferente da altura de Modifiers.")
         return result
 
-    def read_window_item(self, image, near=None):
-        """Lê só Modifiers do único tooltip aberto na janela do jogo. Com mais de um, vale o que toca em near."""
+    def read_window_item(self, image, near=None, only_near=False):
+        """Lê só Modifiers do único tooltip aberto na janela do jogo.
+
+        Com mais de um, vale o que mais ocupa a área near. Com only_near, os que estão fora dela não contam.
+        """
         image = image.convert("RGB")
         items = locate_items(image)
-        if near and len(items) > 1:
-            items = [item for item in items if item[0][0] < near[2] and item[0][2] > near[0]
-                     and item[0][1] < near[3] and item[-1][3] > near[1]] or items
+        if near:
+            touching = [item for item in items if overlap(item, near)]
+            if touching:
+                items = [max(touching, key=lambda item: overlap(item, near))]
+            elif only_near:
+                items = []
         if not items:
             return Reading((), problem="Nenhum item aberto. Deixe o mouse sobre o item.", missing=True)
         if len(items) > 1:
@@ -248,6 +261,11 @@ class OCRReader:
         self.dungeon = dungeon
         self.engine = OCREngine()
 
+    def _near(self, origin):
+        x, y = origin[:2]
+        left, top, right, bottom = self.region
+        return left - x, top - y, right - x, bottom - y
+
     def _read_item(self):
         """Lê a moldura inteira do item aberto. A área marcada só é lida se nenhuma for encontrada."""
         try:
@@ -255,12 +273,21 @@ class OCRReader:
         except ValueError:
             pass  # sem a janela do jogo, resta a área
         else:
-            left, top, right, bottom = self.region
-            near = (left - area[0], top - area[1], right - area[0], bottom - area[1])
-            reading = self.engine.read_window_item(capture(area), near)
+            reading = self.engine.read_window_item(capture(area), self._near(area))
             if not reading.missing:
                 return reading
-        reading = self.engine.read_item(self.engine.capture_region(self.region))
+        return self._read_area(self.engine.capture_region(self.region))
+
+    def read_marked(self, image, origin):
+        """Lê o que foi marcado na imagem da janela do jogo, sem capturar a tela de novo."""
+        near = self._near(origin)
+        if self.dungeon:
+            return shift_button(self.engine.read_dungeon(image.crop(near)), self.region)
+        reading = self.engine.read_window_item(image, near, only_near=True)
+        return self._read_area(image.crop(near)) if reading.missing else reading
+
+    def _read_area(self, image):
+        reading = self.engine.read_item(image)
         if not reading.problem or reading.problem == UNIQUE:
             return reading
         return replace(reading, missing=True, problem="Item não encontrado na área marcada. Deixe o mouse sobre "

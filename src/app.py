@@ -447,6 +447,7 @@ class GameAutomation:
                 
                 self.log(f"✓ Região selecionada: {width}x{height}px")
                 self.save_config()
+                self._read_marked(screenshot, (left0, top0))
         
         def on_escape(event):
             overlay.destroy()
@@ -526,9 +527,18 @@ class GameAutomation:
         self.panel.hide()  # não pode aparecer na captura
         self.root.update_idletasks()
         time.sleep(0.05)
+        self._show_test(mode, tab, lambda: self._reader(mode).read())
+
+    def _read_marked(self, screenshot, origin):
+        """Depois do F1, mostra a leitura do item marcado, e não a do teste anterior."""
+        mode, tab = self._mode()
+        if mode:
+            self._show_test(mode, tab, lambda: OCRReader(self.region, mode == "dungeon").read_marked(screenshot, origin))
+
+    def _show_test(self, mode, tab, read):
         rows, note, kind = [], "", "warning"
         try:
-            reading = self._reader(mode).read()
+            reading = read()
             if reading.text:
                 self.log_to_detail(reading.text)
             rows = self._card_rows(reading.modifiers, None)
