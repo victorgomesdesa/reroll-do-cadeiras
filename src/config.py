@@ -9,7 +9,7 @@ import json
 # ============================================
 # VERSÃO E ATUALIZAÇÃO
 # ============================================
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 GITHUB_REPO = "victorgomesdesa/reroll-do-cadeiras"
 
 # ============================================
@@ -101,6 +101,10 @@ THEME = {
     'button_hover': ("#cbd2dd", "#3a4350"),
     'ok': ("#15803d", "#4ade80"),
     'bad': ("#b42318", "#ff8a80"),
+    'attack': ("#a3183a", "#ff5f78"),
+    'defense': ("#0b6b4c", "#4fd6a2"),
+    'support': ("#6438b0", "#c3a2ff"),
+    'attributes': ("#1b54a6", "#6fb4ff"),
     'warning': ("#8a5a00", "#fbbf24"),
     'start': "#15803d",
     'start_hover': "#166534",

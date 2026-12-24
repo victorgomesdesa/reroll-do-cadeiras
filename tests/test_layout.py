@@ -4,7 +4,9 @@ import unittest
 from unittest.mock import MagicMock, Mock, patch
 
 from src.attributes import Criteria, parse_tooltip
+from src.config import THEME
 from src.readers import Reading
+from src.ui.icons import kind_badge
 from src.ui.panel import panel_position
 
 SAVED = {
@@ -166,6 +168,36 @@ class App(unittest.TestCase):
         self.assertEqual("settings", bottom.selected)
         top._click(at(60, 20))
         self.assertEqual(("values", "item"), (self.app.mode, top.selected))
+
+    def test_item_modifiers_show_their_kind(self):
+        self.app.show_page("values")
+        row = self.app.tab_values.entries[0]
+        old = row.get_name()
+
+        def shown():
+            return row.name_entry.cget("text_color"), row.badge.cget("image")
+
+        for name, kind in (("Physical Damage", "attack"), ("health %", "defense"), ("Gold", "support"),
+                           ("Strength", "attributes"), ("Inventado", None)):
+            with self.subTest(name=name):
+                row.set_name(name)
+                self.assertEqual((THEME[kind or "text"], kind_badge(kind)), shown())
+        row.name_entry.set("Mana")  # digitado
+        row.show_suggestions()
+        self.assertEqual((THEME["support"], kind_badge("support")), shown())
+        row.choose(old)
+        card = self.app.tab_values.card
+        card.show([("Haste On Use", "+4%", "T3", "ok")])
+        self.assertIn(THEME["support"], [w.cget("text_color") for w in card.rows.winfo_children()[0].winfo_children()])
+        card.clear()
+
+    def test_dungeon_modifiers_have_no_kind(self):
+        """Movement Speed e as proteções existem nos dois, mas na dungeon são dos monstros."""
+        tab = self.app.tab_dungeon
+        self.assertIsNone(tab.entries[0].badge)
+        tab.card.show([("Movement Speed", "+4%", "T3", "ok")])
+        self.assertNotIn(THEME["support"], [w.cget("text_color") for w in tab.card.rows.winfo_children()[0].winfo_children()])
+        tab.card.clear()
 
     def test_marking_replaces_the_last_reading(self):
         self.app.show_page("values")
