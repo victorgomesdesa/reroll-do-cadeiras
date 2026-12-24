@@ -30,8 +30,9 @@ from src.updater import AutoUpdater
 from src.window import find_game
 from src.ui.tabs import ValuesTab, SearchTab, DungeonTab, T7Tab, SkillSpamTab
 from src.ui.components import (
-    LogWindow, button, entry, font, icon_font, label, option_menu, set_icon, with_key
+    LogWindow, button, entry, font, label, option_menu, set_icon, with_key
 )
+from src.ui.menu import Menu
 from src.ui.panel import MAX_ROWS, Panel
 from src.ui.dialogs import (
     FolderDialog, HotkeySettingsDialog, NewPresetDialog, UpdateDialog, UpdateProgressDialog
@@ -161,24 +162,14 @@ class GameAutomation:
         menu.pack_propagate(False)
         label(menu, "Reroll do Cadeiras", 15, bold=True, anchor="w").pack(fill="x", padx=18, pady=(18, 0))
         label(menu, "por Victor Gomes de Sá", 11, color='muted', anchor="w").pack(fill="x", padx=18, pady=(0, 14))
-        self.menu_items = {}
-        for name, icon, text in (("item", "\ue8a9", "Item"), ("dungeon", "\ue80f", "Dungeon"),
-                                 ("skill", "\ue945", "Skill Spam"), ("settings", "\ue713", "Ajustes")):
-            row = ctk.CTkFrame(menu, fg_color="transparent", corner_radius=8, height=42, cursor="hand2")
-            if name == "settings":
-                label(menu, f"v{APP_VERSION}", 12, color='muted', anchor="w").pack(
-                    side="bottom", fill="x", padx=24, pady=(2, 12))
-                row.pack(side="bottom", fill="x", padx=10)
-            else:
-                row.pack(fill="x", padx=10, pady=2)
-            row.pack_propagate(False)
-            picture = ctk.CTkLabel(row, text=icon, font=icon_font(15), text_color=THEME['muted'], width=24)
-            picture.pack(side="left", padx=(12, 8))
-            text_label = label(row, text, 14, color='muted')
-            text_label.pack(side="left")
-            for widget in (row, picture, text_label):
-                widget.bind("<Button-1>", lambda _, name=name: self.show_page(self.item_mode if name == "item" else name))
-            self.menu_items[name] = row, picture, text_label
+        def choose(name):
+            self.show_page(self.item_mode if name == "item" else name)
+
+        self.menus = (Menu(menu, (("item", "Item"), ("dungeon", "Dungeon"), ("skill", "Skill Spam")), choose),
+                      Menu(menu, (("settings", "Ajustes"),), choose))
+        self.menus[0].pack()
+        label(menu, f"v{APP_VERSION}", 12, color='muted', anchor="w").pack(side="bottom", fill="x", padx=24, pady=(0, 12))
+        self.menus[1].pack(side="bottom")
     
     def _build_bar(self):
         """Constrói a barra de baixo, sempre visível em Item e Dungeon."""
@@ -262,10 +253,8 @@ class GameAutomation:
         if name in PAGES[:3]:
             self.item_mode = name
         chosen = "item" if name in PAGES[:3] else name
-        for item, (row, *texts) in self.menu_items.items():
-            row.configure(fg_color=THEME['selected'] if item == chosen else "transparent")
-            for widget in texts:
-                widget.configure(text_color=THEME['text' if item == chosen else 'muted'])
+        for menu in self.menus:
+            menu.select(chosen)
         if name in ("skill", "settings"):
             self.bar.grid_remove()
         else:
