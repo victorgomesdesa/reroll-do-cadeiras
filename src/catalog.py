@@ -16,16 +16,15 @@ ITEM_KINDS = {
     ),
     "defense": (
         "Armor", "Dodge", "Duality Protection", "Elemental Protection", "Energy Shield",
-        "Energy Shield on Block", "Energy Shield on Hit", "Energy Shield on Kill",
-        "Energy Shield Percent", "Energy Shield Recovery", "Energy Shield Regen", "Health",
-        "Health on Block", "Health on Hit", "Health on Kill", "Health Percent", "Health Recovery",
-        "Health Regen", "Physical Protection", "Quick Heal", "Recovery Effectiveness",
-        "Spell Avoid",
+        "Energy Shield Percent", "Health", "Health Percent", "Mana", "Mana Percent",
+        "Physical Protection", "Spell Avoid",
     ),
     "support": (
-        "Cooldown Reduction", "Cost Reduction", "Experience", "Gold", "Haste on use", "Mana",
-        "Mana on Kill", "Mana Percent", "Mana Recovery", "Mana Regen", "Mana Transfusion",
-        "Movement Speed",
+        "Cooldown Reduction", "Cost Reduction", "Energy Shield Recovery", "Energy Shield Regen",
+        "Energy Shield on Block", "Energy Shield on Hit", "Energy Shield on Kill", "Experience",
+        "Gold", "Haste on use", "Health Recovery", "Health Regen", "Health on Block",
+        "Health on Hit", "Health on Kill", "Mana Recovery", "Mana Regen", "Mana Transfusion",
+        "Mana on Kill", "Movement Speed", "Quick Heal", "Recovery Effectiveness",
     ),
     "attributes": (
         "All Attributes", "Dexterity", "Intelligence", "Mastery", "Strength", "Vitality",

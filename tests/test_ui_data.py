@@ -3,11 +3,21 @@ import tkinter as tk
 import unittest
 from unittest.mock import Mock
 
-from src.catalog import DUNGEON_NAMES, ITEM_NAMES, new_names, same_words, unknown_names
+from src.catalog import DUNGEON_NAMES, ITEM_KINDS, ITEM_NAMES, item_kind, new_names, same_words, unknown_names
 from src.config import AUTO, MANUAL, capture_source
 
 
 class Names(unittest.TestCase):
+    def test_item_kinds(self):
+        """O total em defesa e a recuperação em suporte. Cada nome tem um tipo só."""
+        self.assertEqual(len(ITEM_NAMES), len(set(ITEM_NAMES)))
+        self.assertEqual({"attack", "defense", "support", "attributes"}, set(ITEM_KINDS))
+        for kind, names in (("defense", ("Health", "Health %", "Mana", "Mana Percent", "Energy Shield")),
+                            ("support", ("Health Regen", "Energy Shield on Hit", "Mana on Kill", "quick heal")),
+                            ("attack", ("Suppression Chance", "Harvest Chance")), (None, ("Inventado", ""))):
+            for name in names:
+                self.assertEqual(kind, item_kind(name), name)
+
     def test_unknown_names(self):
         rows = [{"name": "Helth"}, {"name": "health %"}, {"name": "Mana"}]
         self.assertEqual([("Helth", "Health")], unknown_names(rows, ITEM_NAMES, set()))

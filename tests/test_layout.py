@@ -182,7 +182,7 @@ class App(unittest.TestCase):
             with self.subTest(name=name):
                 row.set_name(name)
                 self.assertEqual((THEME[kind or "text"], kind_badge(kind)), shown())
-        row.name_entry.set("Mana")  # digitado
+        row.name_entry.set("Mana Regen")  # digitado
         row.show_suggestions()
         self.assertEqual((THEME["support"], kind_badge("support")), shown())
         row.choose(old)
