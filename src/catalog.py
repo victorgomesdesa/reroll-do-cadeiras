@@ -3,23 +3,34 @@ from difflib import SequenceMatcher, get_close_matches
 
 from src.attributes import name_key, normalize
 
-ITEM_NAMES = (
-    "Added Duality Damage", "Added Elemental Damage", "Added Physical Damage", "All Attributes",
-    "All Spells", "Armor", "Attack Speed", "Basic Damage", "Basic Spells", "Bleed Chance",
-    "Brute Damage", "Chill Chance", "Cooldown Reduction", "Cost Reduction", "Counterattack",
-    "Critical Chance", "Critical Damage", "Dexterity", "Dodge", "DoT Damage", "Duality Damage",
-    "Duality Penetration", "Duality Protection", "Duality Spells", "Elemental Damage",
-    "Elemental Penetration", "Elemental Protection", "Elemental Spells", "Energy Shield",
-    "Energy Shield on Block", "Energy Shield on Hit", "Energy Shield on Kill",
-    "Energy Shield Percent", "Energy Shield Recovery", "Energy Shield Regen", "Experience", "Gold",
-    "Harvest Chance", "Haste on use", "Health", "Health on Block", "Health on Hit",
-    "Health on Kill", "Health Percent", "Health Recovery", "Health Regen", "Ignite Chance",
-    "Intelligence", "Mana", "Mana on Kill", "Mana Percent", "Mana Recovery", "Mana Regen",
-    "Mana Transfusion", "Mastery", "Movement Speed", "Physical Damage", "Physical Penetration",
-    "Physical Protection", "Physical Spells", "Poison Chance", "Quick Heal",
-    "Recovery Effectiveness", "Shock Chance", "Spell Avoid", "Spell Damage", "Strength",
-    "Suppression Chance", "Vitality",
-)
+# Modificadores de item por tipo: ataque, defesa, suporte e atributos
+ITEM_KINDS = {
+    "attack": (
+        "Added Duality Damage", "Added Elemental Damage", "Added Physical Damage", "All Spells",
+        "Attack Speed", "Basic Damage", "Basic Spells", "Bleed Chance", "Brute Damage",
+        "Chill Chance", "Counterattack", "Critical Chance", "Critical Damage", "DoT Damage",
+        "Duality Damage", "Duality Penetration", "Duality Spells", "Elemental Damage",
+        "Elemental Penetration", "Elemental Spells", "Harvest Chance", "Ignite Chance",
+        "Physical Damage", "Physical Penetration", "Physical Spells", "Poison Chance",
+        "Shock Chance", "Spell Damage", "Suppression Chance",
+    ),
+    "defense": (
+        "Armor", "Dodge", "Duality Protection", "Elemental Protection", "Energy Shield",
+        "Energy Shield Percent", "Health", "Health Percent", "Mana", "Mana Percent",
+        "Physical Protection", "Spell Avoid",
+    ),
+    "support": (
+        "Cooldown Reduction", "Cost Reduction", "Energy Shield Recovery", "Energy Shield Regen",
+        "Energy Shield on Block", "Energy Shield on Hit", "Energy Shield on Kill", "Experience",
+        "Gold", "Haste on use", "Health Recovery", "Health Regen", "Health on Block",
+        "Health on Hit", "Health on Kill", "Mana Recovery", "Mana Regen", "Mana Transfusion",
+        "Mana on Kill", "Movement Speed", "Quick Heal", "Recovery Effectiveness",
+    ),
+    "attributes": (
+        "All Attributes", "Dexterity", "Intelligence", "Mastery", "Strength", "Vitality",
+    ),
+}
+ITEM_NAMES = tuple(sorted(name for names in ITEM_KINDS.values() for name in names))
 
 DUNGEON_NAMES = (
     "Abyss Realm", "Boss Clone", "Boss Damage", "Boss Life", "Dodge Chance",
@@ -30,6 +41,13 @@ DUNGEON_NAMES = (
 
 # Mods fixos de itens únicos. O jogo não permite rolar esses itens.
 UNIQUE_MODS = frozenset({"bloody pact"})
+
+KIND_BY_NAME = {name_key(name): kind for kind, names in ITEM_KINDS.items() for name in names}
+
+
+def item_kind(name):
+    """Tipo de um modificador de item, ou None se o nome não for conhecido."""
+    return KIND_BY_NAME.get(name_key(name))
 
 
 def search(text, names):

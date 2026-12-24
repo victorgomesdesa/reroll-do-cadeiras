@@ -9,8 +9,9 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from src.catalog import search
+from src.catalog import item_kind, search
 from src.config import THEME, UI_CONFIG, get_icon_path
+from src.ui.icons import kind_badge
 
 
 CHECK, CROSS = "\ue73e", "\ue711"
@@ -77,12 +78,18 @@ def segmented(parent, values, command):
         selected_color=THEME['selected'], selected_hover_color=THEME['selected'])
 
 
+def badge(parent, kind):
+    return ctk.CTkLabel(parent, text="", image=kind_badge(kind), width=20)
+
+
 class ReadingCard:
     """Última leitura da tela, com o que atende ao alvo."""
     STATES = {"ok": (CHECK, "atende", 'ok'), "bad": (CROSS, "não atende", 'bad'), "": ("", "fora do alvo", 'muted'),
               None: ("", "não comparado", 'muted')}
 
-    def __init__(self, parent, on_test):
+    def __init__(self, parent, on_test, kinds=False):
+        """kinds: mostra o tipo de cada modificador. Só serve para itens."""
+        self.kinds = kinds
         self.frame = ctk.CTkFrame(parent, fg_color=THEME['card'], corner_radius=9)
         self.frame.pack(fill="x", pady=(14, 4))
         head = ctk.CTkFrame(self.frame, fg_color="transparent")
@@ -108,7 +115,10 @@ class ReadingCard:
             mark, text, state_color = self.STATES[state]
             row = ctk.CTkFrame(self.rows, fg_color="transparent")
             row.pack(fill="x")
-            label(row, name, anchor="w").pack(side="left")
+            kind = item_kind(name) if self.kinds else None
+            if self.kinds:
+                badge(row, kind).pack(side="left", padx=(0, 9))
+            label(row, name, color=kind or 'text', anchor="w").pack(side="left")
             label(row, text, color=state_color, width=95, anchor="w").pack(side="right")
             ctk.CTkLabel(row, text=mark, width=22, font=icon_font(12), text_color=THEME[state_color]).pack(side="right")
             label(row, tier, color='muted', width=45, anchor="w").pack(side="right")
@@ -123,11 +133,11 @@ class AttributeRow:
     WIDTHS = {"value": 95, "tier": 80, "mode": 120, "required": 120, "delete": 34}
 
     @classmethod
-    def heading(cls, parent, show_value=True, show_tier=True, show_required=False):
+    def heading(cls, parent, show_value=True, show_tier=True, show_required=False, kinds=False):
         """Títulos das colunas, na mesma ordem e largura dos campos."""
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", pady=(0, 2))
-        label(row, "Nome", 12, color='muted', anchor="w").pack(side="left", padx=4)
+        label(row, "Nome", 12, color='muted', anchor="w").pack(side="left", padx=(33 if kinds else 4, 4))
         label(row, "", width=cls.WIDTHS["delete"]).pack(side="right", padx=(6, 0))
         if show_required:
             label(row, "", width=cls.WIDTHS["required"]).pack(side="right", padx=(6, 0))
@@ -138,7 +148,7 @@ class AttributeRow:
             label(row, "Mínimo", 12, color='muted', width=cls.WIDTHS["value"], anchor="w").pack(side="right", padx=(6, 0))
 
     def __init__(self, parent, on_delete, name_val="", value_val="", show_value=True, show_required=False, tier_val=None,
-                 names=(), tier_mode="min"):
+                 names=(), tier_mode="min", kinds=False):
         """
         Cria uma linha de atributo.
         
@@ -151,6 +161,7 @@ class AttributeRow:
             show_required: Se deve mostrar checkbox de obrigatório.
             names: Nomes oferecidos na lista.
             tier_mode: "min" (este tier ou melhor) ou "exact".
+            kinds: Se deve mostrar o tipo do modificador, com selo e cor.
         """
         self.names = names
         self.outer = ctk.CTkFrame(parent, fg_color="transparent")
@@ -188,13 +199,25 @@ class AttributeRow:
             if value_val != "":
                 self.value_entry.insert(0, value_val)
 
+        self.badge = None
+        if kinds:
+            self.badge = badge(self.frame, None)
+            self.badge.pack(side="left", padx=(4, 9))
         self.name_entry = combo_box(self.frame, values=sorted(names) or [""], command=self.choose)
         self.name_entry.pack(side="left", fill="x", expand=True)
-        self.name_entry.set(name_val)
+        self.set_name(name_val)
         self.name_entry.bind("<KeyRelease>", lambda _: self.show_suggestions())
+
+    def show_kind(self):
+        """Selo e cor do tipo do modificador escrito."""
+        if self.badge:
+            kind = item_kind(self.get_name())
+            self.badge.configure(image=kind_badge(kind))
+            self.name_entry.configure(text_color=THEME[kind or 'text'])
 
     def show_suggestions(self):
         """Mostra abaixo da linha os nomes que combinam com o texto digitado."""
+        self.show_kind()
         if self.suggestions:
             self.suggestions.destroy()
             self.suggestions = None
@@ -207,7 +230,8 @@ class AttributeRow:
             self.suggestions.pack(fill="x", pady=(3, 0))
             for name in found:
                 button(self.suggestions, name, lambda name=name: self.choose(name), width=10, height=26,
-                       font=font(12)).pack(side="left", padx=(0, 5))
+                       font=font(12), text_color=THEME[self.badge and item_kind(name) or 'text']).pack(
+                    side="left", padx=(0, 5))
         return found
     
     def choose(self, name):
@@ -220,6 +244,7 @@ class AttributeRow:
     def set_name(self, name):
         """Define o nome do atributo."""
         self.name_entry.set(name)
+        self.show_kind()
     
     def get_name(self):
         """Retorna o nome do atributo."""

@@ -53,7 +53,8 @@ class BaseTab:
         self.body = ctk.CTkScrollableFrame(self.page, fg_color="transparent")
         self.body.pack(fill="both", expand=True, padx=(14, 6), pady=(0, 6))
         self._build_ui()
-        self.card = ReadingCard(self.body, lambda: self.app.test_capture_detailed())
+        self.card = ReadingCard(self.body, lambda: self.app.test_capture_detailed(),
+                                kinds=self.mode != "dungeon")
 
     def show(self):
         """Abre a tela."""
@@ -95,7 +96,7 @@ class ValuesTab(BaseTab):
         """Constrói a interface da tela."""
         label(self.body, "Parar quando o item tiver todos estes. O mínimo pode ser 800 ou 15%.",
               color='muted', anchor="w").pack(fill="x", padx=4, pady=(0, 8))
-        AttributeRow.heading(self.body)
+        AttributeRow.heading(self.body, kinds=True)
         self.inner_frame = ctk.CTkFrame(self.body, fg_color="transparent")
         self.inner_frame.pack(fill="x")
         self.add_row()
@@ -112,7 +113,8 @@ class ValuesTab(BaseTab):
             tier_mode=tier_mode,
             names=self.app.names["item"],
             show_value=True,
-            show_required=False
+            show_required=False,
+            kinds=True
         )
         self.entries.append(entry)
         
@@ -153,7 +155,7 @@ class SearchTab(BaseTab):
         self.min_count_entry.pack(side="left", padx=8)
         label(count, "destes", color='muted').pack(side="left")
         label(self.body, self.help_text, 12, color='muted', anchor="w").pack(fill="x", padx=4, pady=(0, 6))
-        AttributeRow.heading(self.body, full, full, True)
+        AttributeRow.heading(self.body, full, full, True, kinds=full)
         self.inner_frame = ctk.CTkFrame(self.body, fg_color="transparent")
         self.inner_frame.pack(fill="x")
         self.add_row()
@@ -170,7 +172,8 @@ class SearchTab(BaseTab):
             tier_val=tier_val if self.preset_type == "search" else None,
             tier_mode=tier_mode,
             names=self.app.names["item" if self.preset_type == "search" else "dungeon"],
-            show_required=True
+            show_required=True,
+            kinds=self.preset_type == "search"
         )
         if required_val:
             entry.set_required(required_val)
