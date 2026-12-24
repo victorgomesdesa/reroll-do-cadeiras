@@ -136,6 +136,37 @@ class App(unittest.TestCase):
         self.assertNotIn("Health", self.texts(card.rows))
         self.assertTrue(any("Nenhuma leitura" in text for text in self.texts(card.rows)))
 
+    def test_menu_highlight_and_click(self):
+        self.app.show_page("values")
+        top, bottom = self.app.menus
+        scale = top._get_widget_scaling()
+        self.assertEqual(("item", "item"), (top.selected, bottom.selected))
+        self.root.update()
+        for menu in (top, bottom):  # as opções inteiras, sem uma empurrar a outra
+            self.assertEqual((round(menu._desired_width * scale), round(menu._desired_height * scale)),
+                             (menu.canvas.winfo_width(), menu.canvas.winfo_height()))
+
+        def at(x, y):
+            return Mock(x=x * scale, y=y * scale)
+
+        self.assertEqual(["item", "dungeon", "skill"], [top.item_at(60 * scale, y * scale) for y in (20, 70, 115)])
+        self.assertIsNone(top.item_at(60 * scale, 48 * scale))  # entre duas opções
+        self.assertIsNone(top.item_at(3 * scale, 20 * scale))
+        plain = top._render(1)
+        top.hover("dungeon")
+        self.assertNotEqual(plain.tobytes(), top._render(1).tobytes())
+        self.assertEqual("hand2", str(top.canvas.cget("cursor")))
+        top.hover("item")  # a selecionada não ganha relevo
+        self.assertEqual(plain.tobytes(), top._render(1).tobytes())
+        top.hover(None)
+        self.assertEqual("", str(top.canvas.cget("cursor")))
+        top._click(at(60, 70))
+        self.assertEqual(("dungeon", "dungeon"), (self.app.mode, top.selected))
+        bottom._click(at(60, 20))
+        self.assertEqual("settings", bottom.selected)
+        top._click(at(60, 20))
+        self.assertEqual(("values", "item"), (self.app.mode, top.selected))
+
     def test_marking_replaces_the_last_reading(self):
         self.app.show_page("values")
         old, new = (Reading(parse_tooltip(text)) for text in ("T5 Health +742", "T3 Gold +22%"))
