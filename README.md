@@ -2,6 +2,10 @@
 
 Ferramenta em Python para leitura de itens e dos seis modificadores da tela Dungeons do VisionOT. Use automação somente onde ela for autorizada. Verifique as [regras do servidor](https://visionot.online/terms) antes de ativar cliques.
 
+![Tela Item, com os atributos procurados e a última leitura](docs/img/janela-item.png)
+
+![Tela Dungeon, com os modificadores procurados e a última leitura](docs/img/janela-dungeon.png)
+
 ## Execução no Windows
 
 Use Python 3.10 ou mais recente. O ambiente local de validação usa Python 3.12. Na raiz do projeto, execute no PowerShell
