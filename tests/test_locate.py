@@ -199,6 +199,18 @@ class Locate(unittest.TestCase):
         self.assertEqual((), reading.modifiers)
         self.assertIn("efeito fixo", reading.problem)
 
+    @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")
+    def test_implicits_only_when_asked(self):
+        """O teste mostra os implícitos; os rolls não gastam tempo com eles."""
+        for name, expected in (("067", "Damage +79%\nAll Spells +13"), ("103", "Melee Damage +46\nBasic Damage +36%"),
+                               ("106", "")):
+            with self.subTest(item=name):
+                image = Image.open(FIXTURES / f"{name}.png").convert("RGB")
+                reading = OCREngine(implicits=True).read_window_item(image)
+                self.assertEqual(("", parse_tooltip(expected)), (reading.problem, reading.implicits))
+                self.assertEqual(parse_tooltip(EXPECTED[name].replace("|", "\n")), reading.modifiers)
+                self.assertEqual((), OCREngine().read_window_item(image).implicits)
+
     def test_only_orange_lines_are_hidden(self):
         for name, effects in (("067", 1), ("100", 0), ("103", 1), ("104", 1), ("105", 1), ("106", 0)):
             with self.subTest(item=name):

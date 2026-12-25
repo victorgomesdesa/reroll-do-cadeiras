@@ -30,7 +30,7 @@ O programa avalia o estado inicial e o resultado do último clique permitido. De
 
 ### Itens
 
-No modo Automático, só o quadro **Modifiers** é lido. Na área manual, selecione os quadros inteiros de **Implicits** e **Modifiers**, incluindo as bordas, ou só o texto de Modifiers. Implicits ficam fora dos critérios. Qualidade, nível, requisitos e o aprimoramento no título também ficam fora da busca. Para rerrolar, primeiro selecione no jogo o material de roll, porque o programa não o escolhe. Depois mantenha o cursor sobre o item. A ação é Shift + clique esquerdo. Em item único, o tipo de cada modificador é fixo e só o valor muda, com o material próprio para isso: busque pelo modificador e pelo valor mínimo. A linha laranja, como Bloody Pact, é um efeito sem valor e o programa a ignora.
+Durante os rolls no modo Automático, só o quadro **Modifiers** é lido. O teste (F3) também mostra os **Implicits**, só para conferência. Na área manual, selecione os quadros inteiros de **Implicits** e **Modifiers**, incluindo as bordas, ou só o texto de Modifiers. Implicits ficam fora dos critérios. Qualidade, nível, requisitos e o aprimoramento no título também ficam fora da busca. Para rerrolar, primeiro selecione no jogo o material de roll, porque o programa não o escolhe. Depois mantenha o cursor sobre o item. A ação é Shift + clique esquerdo. Em item único, o tipo de cada modificador é fixo e só o valor muda, com o material próprio para isso: busque pelo modificador e pelo valor mínimo. A linha laranja, como Bloody Pact, é um efeito sem valor e o programa a ignora.
 
 O campo de nome sugere atributos enquanto você digita. Um nome fora da lista pede confirmação antes de iniciar. Nomes novos lidos no jogo entram na lista.
 

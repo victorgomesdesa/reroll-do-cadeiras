@@ -222,6 +222,16 @@ class App(unittest.TestCase):
         self.assertIn("não comparado", texts)
         self.assertNotIn("fora do alvo", texts)
 
+    def test_implicits_are_shown_but_not_compared(self):
+        self.app.show_page("values")
+        reading = Reading(parse_tooltip("Penetration +5%"), parse_tooltip("Damage +77%"))
+        with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=reading))):
+            self.app.test_capture_detailed()
+        rows = [self.texts(row) for row in self.app.tab_values.card.rows.winfo_children()]
+        self.assertTrue({"Damage", "+77%", "implícito"} <= set(rows[0]), rows[0])
+        self.assertIn("Penetration", rows[1])
+        self.assertNotIn("implícito", rows[1])
+
     def test_panel_during_and_after(self):
         self.app.show_page("values")
         tab = Mock(get_entries_data=Mock(return_value=[{"name": "Health", "value": "800"},

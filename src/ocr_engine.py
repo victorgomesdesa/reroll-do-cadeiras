@@ -152,6 +152,10 @@ def parse_item(text):
 
 
 class OCREngine:
+    def __init__(self, implicits=False):
+        """implicits: lê também esse quadro, só para mostrar no teste. Os rolls não precisam dele."""
+        self.implicits = implicits
+
     @staticmethod
     def capture_region(region):
         return capture(region)
@@ -212,8 +216,18 @@ class OCREngine:
                 break
             result = self._read_mods(image.crop((left + SIDE, top + 1, right - SIDE, bottom)))
             if result:
+                if self.implicits:
+                    result = replace(result, implicits=self._read_implicits(image, items[0]))
                 return self._check_height(result, bottom - top)
         return Reading((), problem="Este item não tem Modifiers legíveis.")
+
+    def _read_implicits(self, image, item):
+        for left, top, right, bottom in item:
+            if bottom - top >= 35:
+                lines = self.extract_text(prepare(image.crop((left + SIDE, top + 1, right - SIDE, bottom)))).splitlines()
+                if lines and header(lines[0]) == "implicits":
+                    return parse_tooltip("\n".join(lines[1:]))
+        return ()
 
     def read_item(self, image):
         image = image.convert("RGB")
@@ -277,10 +291,10 @@ def shift_button(reading, area):
 
 
 class OCRReader:
-    def __init__(self, region, dungeon=False):
+    def __init__(self, region, dungeon=False, implicits=False):
         self.region = region
         self.dungeon = dungeon
-        self.engine = OCREngine()
+        self.engine = OCREngine(implicits)
 
     def _near(self, origin):
         x, y = origin[:2]
@@ -324,9 +338,9 @@ class OCRReader:
 class AutoReader:
     """Procura o item ou a dungeon na janela do jogo a cada leitura."""
 
-    def __init__(self, dungeon=False):
+    def __init__(self, dungeon=False, implicits=False):
         self.dungeon = dungeon
-        self.engine = OCREngine()
+        self.engine = OCREngine(implicits)
 
     def read(self):
         area = find_game()

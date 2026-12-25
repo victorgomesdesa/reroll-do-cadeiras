@@ -495,16 +495,16 @@ class GameAutomation:
                 return
             self.update_status("Pronto para iniciar", "success", f"{place} e aperte {self.hotkeys['start']} no jogo.")
 
-    def _reader(self, mode):
+    def _reader(self, mode, implicits=False):
         dungeon = mode == "dungeon"
         if self.source.get() == "JSON":
             return JsonReader(self.json_path, dungeon)
         if self.source.get() == AUTO:
-            return AutoReader(dungeon)
+            return AutoReader(dungeon, implicits)
         region = self.regions.get("dungeon" if dungeon else "item")
         if not region:
             raise ValueError("Marque a área desta aba primeiro ou use Automático.")
-        return OCRReader(region, dungeon)
+        return OCRReader(region, dungeon, implicits)
 
     def test_capture_detailed(self):
         """Prévia e automação usam a mesma fonte e as mesmas regras."""
@@ -516,20 +516,22 @@ class GameAutomation:
         self.panel.hide()  # não pode aparecer na captura
         self.root.update_idletasks()
         time.sleep(0.05)
-        self._show_test(mode, tab, lambda: self._reader(mode).read())
+        self._show_test(mode, tab, lambda: self._reader(mode, implicits=True).read())
 
     def _read_marked(self, screenshot, origin):
         """Depois do F1, mostra a leitura do item marcado, e não a do teste anterior."""
         mode, tab = self._mode()
         if mode:
-            self._show_test(mode, tab, lambda: OCRReader(self.region, mode == "dungeon").read_marked(screenshot, origin))
+            reader = OCRReader(self.region, mode == "dungeon", implicits=True)
+            self._show_test(mode, tab, lambda: reader.read_marked(screenshot, origin))
 
     def _show_test(self, mode, tab, read):
-        rows, note, kind = [], "", "warning"
+        rows, implicits, note, kind = [], [], "", "warning"
         try:
             reading = read()
             if reading.text:
                 self.log_to_detail(reading.text)
+            implicits = [(*row[:3], "implicit") for row in self._card_rows(reading.implicits, None)]
             rows = self._card_rows(reading.modifiers, None)
             reading.validate(mode == "dungeon", mode == "t7")
             criteria = Criteria.from_tab(mode, tab)
@@ -542,7 +544,7 @@ class GameAutomation:
         except Exception as exc:
             note = str(exc)
         self.log_to_detail(" • ".join(" ".join(row[:3]) for row in rows) or note)
-        tab.card.show(rows, note, {"ok": 'ok', "warning": 'warning', "": 'muted'}[kind])
+        tab.card.show(implicits + rows, note, {"ok": 'ok', "warning": 'warning', "": 'muted'}[kind])
         if not self._has_focus():
             self.panel.message("Teste sem cliques", kind,
                                [(name, f"{value} {tier}".strip(), state) for name, value, tier, state in rows], note)
