@@ -39,8 +39,8 @@ class Names(unittest.TestCase):
         for name in ("Added Adaptive Damage", "Ailments Chance", "Brute Damage", "Damage", "Damage Reduction",
                      "Earth Damage", "Lightning Spells", "Penetration"):
             self.assertEqual("unique", item_kind(name), name)
-        for name in ("Magic Damage", "Lightning Damage"):
-            self.assertEqual("attack", item_kind(name), name)
+        for name in ("Magic Damage", "Lightning Damage"):  # só saem em Implicits, que nunca mudam
+            self.assertNotIn(name, ITEM_NAMES)
 
     def test_learning(self):
         self.assertEqual(["Lava Walk"], new_names(["lava walk", "health", "healtn"], ITEM_NAMES))

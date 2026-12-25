@@ -5,7 +5,8 @@ from unittest.mock import Mock, patch
 
 from PIL import Image, ImageEnhance
 
-from src.attributes import parse_line, parse_tooltip
+from src.attributes import Criteria, parse_line, parse_tooltip
+from src.automation import AutomationEngine
 from src.config import get_tesseract_path
 from src.ocr_engine import SIDE, AutoReader, OCREngine, OCRReader, hide_effects, locate_items, parse_item
 
@@ -43,6 +44,9 @@ EXPECTED = {
     "103": "Physical Damage +4%|Bleed Chance +25%",
     "104": "Health +55|Energy Shield +222|All Attributes +10",
     # Sem Implicits, a caixa tem só dois quadros.
+    # O mesmo anel, antes e depois de rolar só os valores.
+    "107": "Cooldown Reduction +10%|Critical Damage +12%|Penetration +5%",
+    "108": "Cooldown Reduction +7%|Critical Damage +10%|Penetration +9%",
     "106": "Gold +71%|Experience +5%|All Attributes +11",
 }
 
@@ -192,6 +196,20 @@ class Locate(unittest.TestCase):
     def test_header_with_leftovers(self):
         reading = parse_item("mS ; Modifiers he\nT3 Mana +443")
         self.assertEqual(("", 1), (reading.problem, len(reading.modifiers)))
+
+    @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")
+    def test_rolls_only_the_values_of_a_unique_item(self):
+        """O mesmo anel antes (Penetration +5%) e depois (+9%) do material que rola os valores."""
+        images = [screen("107"), screen("108")]
+        rows = [{"name": "Penetration", "value": "8%"}]
+        rule = Criteria.from_tab("values", Mock(get_entries_data=Mock(return_value=rows)))
+        with patch("src.automation.pyautogui") as mouse, patch("src.automation.keyboard"), \
+                patch("src.automation.check_window"), \
+                patch("src.ocr_engine.find_game", return_value=(0, 0, *images[0].size)), \
+                patch("src.ocr_engine.capture", side_effect=lambda area: images[mouse.mouseDown.call_count]):
+            mouse.position.return_value = (400, 300)
+            result = AutomationEngine(Mock())._loop("values", AutoReader(), rule, 0, 0, 1)
+            self.assertEqual((True, "Alvo encontrado após 1 reroll(s)."), result)
 
     @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")
     def test_only_fixed_effect(self):
