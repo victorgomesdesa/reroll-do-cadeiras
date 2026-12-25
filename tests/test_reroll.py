@@ -349,6 +349,21 @@ class WaitForChange(RerollCase):
         self.assertEqual((True, "Alvo encontrado após 5 reroll(s)."), self.roll(rolls()))
         self.assertEqual(5, self.clicks())
 
+    def test_unique_item_may_repeat_more(self):
+        """Só o valor rola: com poucos valores possíveis, repetir é comum."""
+        def rolls(times, last):
+            for item in [parse_item("Damage Reduction +3%")] * times + [last]:
+                clicks = self.clicks()
+                while self.clicks() == clicks:
+                    yield item
+        rule = criteria("values", [{"name": "Damage Reduction", "value": "5"}])
+        self.pyautogui.position.return_value = (100, 200)
+        self.reader.read.side_effect = rolls(15, parse_item("Damage Reduction +5%"))
+        self.assertTrue(self.engine._loop("values", self.reader, rule, 0, 0, 50)[0])
+        self.reader.read.side_effect = rolls(16, parse_item("Damage Reduction +5%"))
+        with self.assertRaisesRegex(ValueError, "igual em 15 rolls seguidos"):
+            self.engine._loop("values", self.reader, rule, 0, 0, 50)
+
     def roll(self, readings):
         self.pyautogui.position.return_value = (100, 200)
         self.reader.read.side_effect = readings

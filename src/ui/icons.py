@@ -16,6 +16,7 @@ ICONS = {  # cor de cima e de baixo do quadrado
     "defense": ("#2fbd88", "#0c6349"),
     "support": ("#a87ce9", "#5733a0"),
     "attributes": ("#4896ec", "#184893"),
+    "unique": ("#f59a3c", "#a8480a"),
 }
 
 
@@ -70,6 +71,9 @@ def _glyph(name, size):
             line(12, y - 7.8, 20, y, 3.2)
     elif name == "attributes":  # estrela
         shape((12, 2.2), (14.8, 9.2), (21.8, 12), (14.8, 14.8), (12, 21.8), (9.2, 14.8), (2.2, 12), (9.2, 9.2))
+    elif name == "unique":  # coroa
+        shape((3.4, 6.6), (8.2, 11), (12, 4.2), (15.8, 11), (20.6, 6.6), (18.8, 16.4), (5.2, 16.4))
+        shape((5.2, 18), (18.8, 18), (18.8, 20.4), (5.2, 20.4))
     else:  # engrenagem
         shape(*[(12 + radius * math.sin(math.radians(turn + angle)), 12 - radius * math.cos(math.radians(turn + angle)))
                 for turn in range(0, 360, 45) for angle, radius in ((-15, 7.2), (-9.5, 9.8), (9.5, 9.8), (15, 7.2))])

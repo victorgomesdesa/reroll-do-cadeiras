@@ -178,7 +178,7 @@ class App(unittest.TestCase):
             return row.name_entry.cget("text_color"), row.badge.cget("image")
 
         for name, kind in (("Physical Damage", "attack"), ("health %", "defense"), ("Gold", "support"),
-                           ("Strength", "attributes"), ("Inventado", None)):
+                           ("Strength", "attributes"), ("Penetration", "unique"), ("Inventado", None)):
             with self.subTest(name=name):
                 row.set_name(name)
                 self.assertEqual((THEME[kind or "text"], kind_badge(kind)), shown())
@@ -221,6 +221,16 @@ class App(unittest.TestCase):
         texts = self.texts(self.app.tab_values.card.rows)
         self.assertIn("não comparado", texts)
         self.assertNotIn("fora do alvo", texts)
+
+    def test_implicits_are_shown_but_not_compared(self):
+        self.app.show_page("values")
+        reading = Reading(parse_tooltip("Penetration +5%"), parse_tooltip("Damage +77%"))
+        with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=reading))):
+            self.app.test_capture_detailed()
+        rows = [self.texts(row) for row in self.app.tab_values.card.rows.winfo_children()]
+        self.assertTrue({"Damage", "+77%", "implícito"} <= set(rows[0]), rows[0])
+        self.assertIn("Penetration", rows[1])
+        self.assertNotIn("implícito", rows[1])
 
     def test_panel_during_and_after(self):
         self.app.show_page("values")

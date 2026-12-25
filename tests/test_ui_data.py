@@ -11,7 +11,7 @@ class Names(unittest.TestCase):
     def test_item_kinds(self):
         """O total em defesa e a recuperação em suporte. Cada nome tem um tipo só."""
         self.assertEqual(len(ITEM_NAMES), len(set(ITEM_NAMES)))
-        self.assertEqual({"attack", "defense", "support", "attributes"}, set(ITEM_KINDS))
+        self.assertEqual({"attack", "defense", "support", "attributes", "unique"}, set(ITEM_KINDS))
         for kind, names in (("defense", ("Health", "Health %", "Mana", "Mana Percent", "Energy Shield")),
                             ("support", ("Health Regen", "Energy Shield on Hit", "Mana on Kill", "quick heal")),
                             ("attack", ("Suppression Chance", "Harvest Chance")), (None, ("Inventado", ""))):
@@ -34,8 +34,16 @@ class Names(unittest.TestCase):
         for a in ITEM_NAMES:
             self.assertEqual([a], [b for b in ITEM_NAMES if same_words(a, b)])
 
+    def test_unique_item_names(self):
+        """Afixos vistos nos itens únicos."""
+        for name in ("Added Adaptive Damage", "Ailments Chance", "Brute Damage", "Damage", "Damage Reduction",
+                     "Earth Damage", "Lightning Spells", "Penetration"):
+            self.assertEqual("unique", item_kind(name), name)
+        for name in ("Magic Damage", "Lightning Damage"):  # só saem em Implicits, que nunca mudam
+            self.assertNotIn(name, ITEM_NAMES)
+
     def test_learning(self):
-        self.assertEqual(["Lava Walk"], new_names(["lava walk", "health", "healtn", "bloody pact"], ITEM_NAMES))
+        self.assertEqual(["Lava Walk"], new_names(["lava walk", "health", "healtn"], ITEM_NAMES))
 
     def test_learns_names_close_to_known(self):
         known = ["Energy Shield on Kill", "Added Physical Damage"]

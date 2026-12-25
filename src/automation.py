@@ -11,6 +11,7 @@ from src.window import is_game_title
 
 CHANGE_LIMIT = 3  # segundos à espera do novo roll
 SAME_LIMIT = 5  # rolls seguidos com o item igual: menos que isso pode ser sorteio repetido
+SAME_LIMIT_VALUES = 15  # item único, sem tiers: só o valor rola, e há poucos valores para sortear
 
 
 def check_window(point):
@@ -128,8 +129,9 @@ class AutomationEngine:
                     break
             reading.validate(dungeon, needs_tiers)
             same = same + 1 if reading.modifiers == previous else 0
-            if same == SAME_LIMIT:
-                raise ValueError(f"O item continuou igual em {SAME_LIMIT} rolls seguidos. "
+            same_limit = SAME_LIMIT if any(attr.tier is not None for attr in reading.modifiers) else SAME_LIMIT_VALUES
+            if same == same_limit:
+                raise ValueError(f"O item continuou igual em {same_limit} rolls seguidos. "
                                  "Confira se há recursos e se o material está selecionado.")
             found, message = criteria.check(reading.modifiers)
             if self.cancelled.is_set():

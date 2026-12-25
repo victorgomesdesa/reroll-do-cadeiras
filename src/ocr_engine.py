@@ -8,13 +8,12 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageOps
 
 from src.attributes import BAD_TIER, TIER, normalize, parse_line, parse_tooltip
-from src.catalog import UNIQUE_MODS
 from src.config import get_tesseract_path
 from src.readers import Reading
 from src.window import capture, find_game
 
 
-UNIQUE = "Item único: não pode ser rolado."
+FIXED = "Este item só tem efeito fixo: não há valor para rolar."
 SIDE = 3  # colunas da borda lateral, que o OCR lê como | ou I
 # Traços horizontais dourados das bordas do VisionOT em escala nativa. A cor é (90, 80, 58), com folga
 # de 5 tons porque o jogo às vezes desenha a moldura um pouco transparente sobre o cenário.
@@ -44,7 +43,8 @@ def locate_items(image):
             while i + 1 < len(ys) and 2 <= ys[i] - ys[i - 1] <= 9:
                 blocks.append((left, ys[i], right, ys[i + 1]))
                 i += 2
-            if len(blocks) >= 3:
+            # Sem Implicits, restam dois quadros. O tooltip tem 282 px; os painéis da Enciclopédia, mais de 600.
+            if len(blocks) >= (2 if right - left < 300 else 3):
                 found.append(tuple(blocks))
                 start = i
             else:
@@ -57,6 +57,30 @@ def overlap(item, area):
     width = min(item[0][2], area[2]) - max(item[0][0], area[0])
     height = min(item[-1][3], area[3]) - max(item[0][1], area[1])
     return max(width, 0) * max(height, 0)
+
+
+def hide_effects(image):
+    """Apaga as linhas laranja do quadro Modifiers e diz quantas eram.
+
+    São os efeitos dos itens únicos: não têm valor nem mudam no roll. Toda linha com valor tem texto branco.
+    """
+    red, green, blue = image.split()
+    def between(channel, low, high):
+        return channel.point(lambda p: 255 if low < p < high else 0)
+    orange = ImageChops.darker(ImageChops.darker(between(red, 170, 256), between(green, 60, 175)), between(blue, -1, 60))
+    orange = ImageChops.darker(orange, between(ImageChops.subtract(red, green), 60, 256))
+    white = between(ImageChops.darker(ImageChops.darker(red, green), blue), 140, 256)
+    count = 0
+    image = image.copy()
+    for top in range(10, image.height - 10, 20):
+        row = (0, top, image.width, min(top + 20, image.height))
+        ink = orange.crop(row)
+        if ink.histogram()[255] > 40 and white.crop(row).histogram()[255] < 5:
+            # Só o texto, para não cortar o título logo acima.
+            x0, y0, x1, y1 = ink.getbbox()
+            image.paste((0, 0, 0), (x0 - 2, top + y0 - 1, x1 + 2, top + y1 + 1))
+            count += 1
+    return image, count
 
 
 def prepare(image, low=65, high=190):
@@ -102,12 +126,6 @@ def read_lines(text):
     return rows, len(lines) == len(rows)
 
 
-def lines_problem(text, complete, message):
-    if any(normalize(line).strip("- :|") in UNIQUE_MODS for line in text.splitlines()):
-        return UNIQUE
-    return "" if complete else message
-
-
 def header(line):
     """O título da seção, mesmo com restos do cenário em volta, ou a própria linha normalizada."""
     line = normalize(line)
@@ -122,7 +140,7 @@ def parse_item(text):
         if "implicits" in headers or re.search(r"quality:|item level|requirement:", text, re.I):
             return Reading((), text=text, problem="Seção Modifiers ausente.")
         rows, complete = read_lines(text)
-        return Reading(rows, text=text, problem=lines_problem(text, complete, "Recorte apenas as linhas dos mods."))
+        return Reading(rows, text=text, problem="" if complete else "Recorte apenas as linhas dos mods.")
     start = headers.index("modifiers")
     implicit = ()
     if "implicits" in headers[:start]:
@@ -130,10 +148,14 @@ def parse_item(text):
     end = next((i for i in range(start + 1, len(lines))
                 if re.match(r"(item level|requirement|quality)\b", headers[i])), len(lines))
     rows, complete = read_lines("\n".join(lines[start + 1:end]))
-    return Reading(rows, implicit, text, lines_problem(text, complete, "Há linhas de Modifiers ilegíveis."))
+    return Reading(rows, implicit, text, "" if complete else "Há linhas de Modifiers ilegíveis.")
 
 
 class OCREngine:
+    def __init__(self, implicits=False):
+        """implicits: lê também esse quadro, só para mostrar no teste. Os rolls não precisam dele."""
+        self.implicits = implicits
+
     @staticmethod
     def capture_region(region):
         return capture(region)
@@ -151,22 +173,25 @@ class OCREngine:
 
     def _read_mods(self, image):
         """Lê uma moldura. None se não for a de Modifiers."""
+        image, effects = hide_effects(image)
         text = self.extract_text(prepare(image))
         if not re.match(r"[\W_]*modifiers", normalize(text)):
             return None
-        first = parse_item(text)
+        first = replace(parse_item(text), effects=effects)
         if first.problem and first.modifiers:
             for filter in (Image.Resampling.LANCZOS, Image.Resampling.BICUBIC):
                 text = combine(first.text, self.extract_text(prepare_gray(image, filter)))
                 second = parse_item(text) if text else first
                 if not second.problem:
-                    return second
+                    return replace(second, effects=effects)
         return first
 
     @staticmethod
     def _check_height(result, height):
-        if not result.problem and len(result.modifiers) != round(height / 20) - 1:
+        if not result.problem and len(result.modifiers) + result.effects != round(height / 20) - 1:
             return replace(result, problem="Contagem de linhas diferente da altura de Modifiers.")
+        if not result.problem and not result.modifiers:
+            return replace(result, problem=FIXED)
         return result
 
     def read_window_item(self, image, near=None, only_near=False):
@@ -191,8 +216,18 @@ class OCREngine:
                 break
             result = self._read_mods(image.crop((left + SIDE, top + 1, right - SIDE, bottom)))
             if result:
+                if self.implicits:
+                    result = replace(result, implicits=self._read_implicits(image, items[0]))
                 return self._check_height(result, bottom - top)
         return Reading((), problem="Este item não tem Modifiers legíveis.")
+
+    def _read_implicits(self, image, item):
+        for left, top, right, bottom in item:
+            if bottom - top >= 35:
+                lines = self.extract_text(prepare(image.crop((left + SIDE, top + 1, right - SIDE, bottom)))).splitlines()
+                if lines and header(lines[0]) == "implicits":
+                    return parse_tooltip("\n".join(lines[1:]))
+        return ()
 
     def read_item(self, image):
         image = image.convert("RGB")
@@ -206,7 +241,7 @@ class OCREngine:
                     continue
                 imp = image.crop((left + SIDE, top + 1, right - SIDE, bottom))
                 result = parse_item(self.extract_text(prepare(imp)) + "\n" + mods.text)
-                return self._check_height(result, end - following)
+                return self._check_height(replace(result, effects=mods.effects), end - following)
         # F1 também pode selecionar somente o bloco Modifiers.
         best = None
         for candidate in (prepare(image), prepare(image, 85, 160), ImageOps.grayscale(image)):
@@ -256,10 +291,10 @@ def shift_button(reading, area):
 
 
 class OCRReader:
-    def __init__(self, region, dungeon=False):
+    def __init__(self, region, dungeon=False, implicits=False):
         self.region = region
         self.dungeon = dungeon
-        self.engine = OCREngine()
+        self.engine = OCREngine(implicits)
 
     def _near(self, origin):
         x, y = origin[:2]
@@ -288,7 +323,7 @@ class OCRReader:
 
     def _read_area(self, image):
         reading = self.engine.read_item(image)
-        if not reading.problem or reading.problem == UNIQUE:
+        if not reading.problem or reading.problem == FIXED:
             return reading
         return replace(reading, missing=True, problem="Item não encontrado na área marcada. Deixe o mouse sobre "
                        "ele ou, em Ajustes, troque a Leitura para Automático.")
@@ -303,9 +338,9 @@ class OCRReader:
 class AutoReader:
     """Procura o item ou a dungeon na janela do jogo a cada leitura."""
 
-    def __init__(self, dungeon=False):
+    def __init__(self, dungeon=False, implicits=False):
         self.dungeon = dungeon
-        self.engine = OCREngine()
+        self.engine = OCREngine(implicits)
 
     def read(self):
         area = find_game()

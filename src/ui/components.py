@@ -85,7 +85,7 @@ def badge(parent, kind):
 class ReadingCard:
     """Última leitura da tela, com o que atende ao alvo."""
     STATES = {"ok": (CHECK, "atende", 'ok'), "bad": (CROSS, "não atende", 'bad'), "": ("", "fora do alvo", 'muted'),
-              None: ("", "não comparado", 'muted')}
+              None: ("", "não comparado", 'muted'), "implicit": ("", "implícito", 'muted')}
 
     def __init__(self, parent, on_test, kinds=False):
         """kinds: mostra o tipo de cada modificador. Só serve para itens."""
@@ -107,7 +107,8 @@ class ReadingCard:
         self.clear_button.pack_forget()
 
     def show(self, rows, note="", color='muted'):
-        """rows: (nome, valor, tier, estado), com estado "ok", "bad", "" (fora do alvo) ou None (não comparado)."""
+        """rows: (nome, valor, tier, estado), com estado "ok", "bad", "" (fora do alvo), None (não comparado)
+        ou "implicit" (nunca muda e não entra na busca)."""
         for child in self.rows.winfo_children():
             child.destroy()
         self.clear_button.pack(side="right", padx=(0, 12))
@@ -115,14 +116,15 @@ class ReadingCard:
             mark, text, state_color = self.STATES[state]
             row = ctk.CTkFrame(self.rows, fg_color="transparent")
             row.pack(fill="x")
-            kind = item_kind(name) if self.kinds else None
+            fixed = state == "implicit"
+            kind = item_kind(name) if self.kinds and not fixed else None
             if self.kinds:
                 badge(row, kind).pack(side="left", padx=(0, 9))
-            label(row, name, color=kind or 'text', anchor="w").pack(side="left")
+            label(row, name, color=kind or ('muted' if fixed else 'text'), anchor="w").pack(side="left")
             label(row, text, color=state_color, width=95, anchor="w").pack(side="right")
             ctk.CTkLabel(row, text=mark, width=22, font=icon_font(12), text_color=THEME[state_color]).pack(side="right")
             label(row, tier, color='muted', width=45, anchor="w").pack(side="right")
-            label(row, value, width=80, anchor="w").pack(side="right")
+            label(row, value, color='muted' if fixed else 'text', width=80, anchor="w").pack(side="right")
         if note:
             label(self.rows, note, color=color, anchor="w", justify="left", wraplength=640).pack(fill="x")
 

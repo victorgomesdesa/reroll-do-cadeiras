@@ -3,20 +3,20 @@ from difflib import SequenceMatcher, get_close_matches
 
 from src.attributes import name_key, normalize
 
-# Modificadores de item por tipo: ataque, defesa, suporte e atributos
+# Modificadores de item por tipo: ataque, defesa, suporte, atributos e só de itens únicos
 ITEM_KINDS = {
     "attack": (
         "Added Duality Damage", "Added Elemental Damage", "Added Physical Damage", "All Spells",
-        "Attack Speed", "Basic Damage", "Basic Spells", "Bleed Chance", "Brute Damage",
-        "Chill Chance", "Counterattack", "Critical Chance", "Critical Damage", "DoT Damage",
-        "Duality Damage", "Duality Penetration", "Duality Spells", "Elemental Damage",
-        "Elemental Penetration", "Elemental Spells", "Harvest Chance", "Ignite Chance",
-        "Physical Damage", "Physical Penetration", "Physical Spells", "Poison Chance",
-        "Shock Chance", "Spell Damage", "Suppression Chance",
+        "Attack Speed", "Basic Damage", "Basic Spells", "Bleed Chance", "Chill Chance",
+        "Counterattack", "Critical Chance", "Critical Damage", "DoT Damage", "Duality Damage",
+        "Duality Penetration", "Duality Spells", "Elemental Damage", "Elemental Penetration",
+        "Elemental Spells", "Harvest Chance", "Ignite Chance", "Physical Damage",
+        "Physical Penetration", "Physical Spells", "Poison Chance", "Shock Chance", "Spell Damage",
+        "Suppression Chance",
     ),
     "defense": (
-        "Armor", "Dodge", "Duality Protection", "Elemental Protection", "Energy Shield",
-        "Energy Shield Percent", "Health", "Health Percent", "Mana", "Mana Percent",
+        "Armor", "Dodge", "Duality Protection", "Elemental Protection",
+        "Energy Shield", "Energy Shield Percent", "Health", "Health Percent", "Mana", "Mana Percent",
         "Physical Protection", "Spell Avoid",
     ),
     "support": (
@@ -29,6 +29,10 @@ ITEM_KINDS = {
     "attributes": (
         "All Attributes", "Dexterity", "Intelligence", "Mastery", "Strength", "Vitality",
     ),
+    "unique": (  # fora da lista Affixes da Enciclopédia do jogo
+        "Added Adaptive Damage", "Ailments Chance", "Brute Damage", "Damage", "Damage Reduction",
+        "Earth Damage", "Lightning Spells", "Penetration",
+    ),
 }
 ITEM_NAMES = tuple(sorted(name for names in ITEM_KINDS.values() for name in names))
 
@@ -38,9 +42,6 @@ DUNGEON_NAMES = (
     "Monster Damage", "Monster Life", "More Elite Monsters", "More Monsters", "Movement Speed",
     "Physical Protection", "Spell Avoid", "Strike Chance", "Tar Realm", "Thunder Realm",
 )
-
-# Mods fixos de itens únicos. O jogo não permite rolar esses itens.
-UNIQUE_MODS = frozenset({"bloody pact"})
 
 KIND_BY_NAME = {name_key(name): kind for kind, names in ITEM_KINDS.items() for name in names}
 
@@ -79,6 +80,6 @@ def new_names(read, names):
     """Nomes lidos no jogo que faltam na lista. Quase iguais aos conhecidos são erro de leitura."""
     found = []
     for name in read:
-        if normalize(name) not in UNIQUE_MODS and not any(same_words(name, n) for n in (*names, *found)):
+        if not any(same_words(name, n) for n in (*names, *found)):
             found.append(name.title())
     return found

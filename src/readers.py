@@ -18,6 +18,7 @@ class Reading:
     button: tuple[int, int] | None = None
     missing: bool = False  # a caixa não está na tela
     confirmed: bool = False  # a fonte dispensa a segunda leitura
+    effects: int = 0  # linhas laranja de item único, que não têm valor
 
     def validate(self, dungeon, needs_tiers):
         if self.problem:
@@ -28,7 +29,7 @@ class Reading:
                 mod.is_complete_dungeon_mod() for mod in self.modifiers)):
             raise ValueError("É preciso ler os seis mods completos da dungeon.")
         if needs_tiers and not any(a.tier is not None for a in self.modifiers):
-            raise ValueError("Nenhum tier legível. Confira a área com F3.")
+            raise ValueError("Este item não mostra tier. Busque pelo valor mínimo, com o Tier em branco.")
 
 
 class Reader(Protocol):
