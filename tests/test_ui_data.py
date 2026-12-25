@@ -70,6 +70,8 @@ class Rows(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import customtkinter as ctk
+        from src.ui.icons import kind_badge
+        kind_badge.cache_clear()  # os selos guardados são da janela de outro teste
         try:
             cls.root = ctk.CTk()
         except tk.TclError as exc:

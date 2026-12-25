@@ -43,6 +43,7 @@ class App(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import customtkinter as ctk
+        kind_badge.cache_clear()  # os selos guardados são da janela de outro teste
         try:
             cls.root = ctk.CTk()
         except tk.TclError as exc:
