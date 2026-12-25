@@ -178,7 +178,7 @@ class App(unittest.TestCase):
             return row.name_entry.cget("text_color"), row.badge.cget("image")
 
         for name, kind in (("Physical Damage", "attack"), ("health %", "defense"), ("Gold", "support"),
-                           ("Strength", "attributes"), ("Inventado", None)):
+                           ("Strength", "attributes"), ("Penetration", "unique"), ("Inventado", None)):
             with self.subTest(name=name):
                 row.set_name(name)
                 self.assertEqual((THEME[kind or "text"], kind_badge(kind)), shown())

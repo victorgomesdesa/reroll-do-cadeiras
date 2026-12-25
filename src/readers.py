@@ -18,6 +18,7 @@ class Reading:
     button: tuple[int, int] | None = None
     missing: bool = False  # a caixa não está na tela
     confirmed: bool = False  # a fonte dispensa a segunda leitura
+    effects: int = 0  # linhas laranja de item único, que não têm valor
 
     def validate(self, dungeon, needs_tiers):
         if self.problem:

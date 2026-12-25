@@ -7,7 +7,7 @@ from PIL import Image, ImageEnhance
 
 from src.attributes import parse_line, parse_tooltip
 from src.config import get_tesseract_path
-from src.ocr_engine import SIDE, AutoReader, OCREngine, OCRReader, locate_items, parse_item
+from src.ocr_engine import SIDE, AutoReader, OCREngine, OCRReader, hide_effects, locate_items, parse_item
 
 FIXTURES = Path(__file__).parent / "fixtures" / "itens"
 EXPECTED = {
@@ -38,6 +38,12 @@ EXPECTED = {
     # Cada leitura erra uma linha: a principal, o + de Energy Shield on Kill; a segunda, o T5.
     "102": "T7 All Attributes +49|T4 Health +846|T3 Energy Shield on Kill +202|T3 Chill Chance +17%|"
            "T5 Critical Damage +32%",
+    # Itens únicos: a linha laranja (Bloody Pact, Executor, Void Walker) é um efeito fixo, sem valor.
+    "067": "All Spells +4",
+    "103": "Physical Damage +4%|Bleed Chance +25%",
+    "104": "Health +55|Energy Shield +222|All Attributes +10",
+    # Sem Implicits, a caixa tem só dois quadros.
+    "106": "Gold +71%|Experience +5%|All Attributes +11",
 }
 
 
@@ -187,9 +193,19 @@ class Locate(unittest.TestCase):
         reading = parse_item("mS ; Modifiers he\nT3 Mana +443")
         self.assertEqual(("", 1), (reading.problem, len(reading.modifiers)))
 
-    def test_unique(self):
-        reading = parse_item("Modifiers\nBloody Pact\nAll Spells +4")
-        self.assertEqual("Item único: não pode ser rolado.", reading.problem)
+    @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")
+    def test_only_fixed_effect(self):
+        reading = auto(screen("105"))
+        self.assertEqual((), reading.modifiers)
+        self.assertIn("efeito fixo", reading.problem)
+
+    def test_only_orange_lines_are_hidden(self):
+        for name, effects in (("067", 1), ("100", 0), ("103", 1), ("104", 1), ("105", 1), ("106", 0)):
+            with self.subTest(item=name):
+                image = Image.open(FIXTURES / f"{name}.png").convert("RGB")
+                blocks = locate_items(image)[0]
+                left, top, right, bottom = blocks[{"067": 2, "100": 2, "103": 2, "104": 3, "105": 3, "106": 1}[name]]
+                self.assertEqual(effects, hide_effects(image.crop((left + SIDE, top + 1, right - SIDE, bottom)))[1])
 
     def test_dungeon_button_offset(self):
         image = Image.new("RGB", (1000, 800))
@@ -207,4 +223,3 @@ class Locate(unittest.TestCase):
                 reading = auto(screen(name))
                 self.assertEqual("", reading.problem)
                 self.assertEqual(parse_tooltip(expected.replace("|", "\n")), reading.modifiers)
-        self.assertIn("Item único", auto(screen("067")).problem)
