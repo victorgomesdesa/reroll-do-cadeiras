@@ -34,6 +34,12 @@ class Names(unittest.TestCase):
         for a in ITEM_NAMES:
             self.assertEqual([a], [b for b in ITEM_NAMES if same_words(a, b)])
 
+    def test_ring_and_staff_names(self):
+        """Afixos vistos no Abyssbound Ring e no Blitz Staff."""
+        for name in ("Damage", "Penetration", "Magic Damage", "Lightning Damage"):
+            self.assertIn(name, ITEM_NAMES)
+            self.assertEqual("attack", item_kind(name), name)
+
     def test_learning(self):
         self.assertEqual(["Lava Walk"], new_names(["lava walk", "health", "healtn", "bloody pact"], ITEM_NAMES))
 

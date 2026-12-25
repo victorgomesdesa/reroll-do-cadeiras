@@ -8,11 +8,11 @@ ITEM_KINDS = {
     "attack": (
         "Added Duality Damage", "Added Elemental Damage", "Added Physical Damage", "All Spells",
         "Attack Speed", "Basic Damage", "Basic Spells", "Bleed Chance", "Brute Damage",
-        "Chill Chance", "Counterattack", "Critical Chance", "Critical Damage", "DoT Damage",
+        "Chill Chance", "Counterattack", "Critical Chance", "Critical Damage", "Damage", "DoT Damage",
         "Duality Damage", "Duality Penetration", "Duality Spells", "Elemental Damage",
         "Elemental Penetration", "Elemental Spells", "Harvest Chance", "Ignite Chance",
-        "Physical Damage", "Physical Penetration", "Physical Spells", "Poison Chance",
-        "Shock Chance", "Spell Damage", "Suppression Chance",
+        "Lightning Damage", "Magic Damage", "Penetration", "Physical Damage", "Physical Penetration",
+        "Physical Spells", "Poison Chance", "Shock Chance", "Spell Damage", "Suppression Chance",
     ),
     "defense": (
         "Armor", "Dodge", "Duality Protection", "Elemental Protection", "Energy Shield",
