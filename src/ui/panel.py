@@ -58,6 +58,8 @@ class Panel(tk.Toplevel):
         self.bar.pack(fill="x", padx=14, pady=(8, 6))
         self.rows = ctk.CTkFrame(box, fg_color="transparent")
         self.rows.pack(fill="x", padx=14)
+        self.row_labels = []
+        self.row_count = None
         self.note = label(box, "", color='text', wraplength=290, justify="left", anchor="w")
         self.buttons = ctk.CTkFrame(box, fg_color="transparent")
         self.buttons.pack(fill="x", padx=14, pady=(10, 14))
@@ -104,20 +106,32 @@ class Panel(tk.Toplevel):
 
     def _fill(self, title, kind, rows, note, running):
         self.title_label.configure(text=title, text_color=THEME[self.COLORS[kind]])
-        if rows is not None:
+        if rows is not None and len(rows) != self.row_count:
+            self.row_count = len(rows)
+            self.row_labels.clear()
             for child in self.rows.winfo_children():
                 child.destroy()
-            for name, value, state in rows[:MAX_ROWS]:
+            for _ in rows[:MAX_ROWS]:
                 row = ctk.CTkFrame(self.rows, fg_color="transparent")
                 row.pack(fill="x")
-                label(row, name, anchor="w").pack(side="left")
-                mark, color = {"ok": (CHECK, 'ok'), "bad": (CROSS, 'bad')}.get(state, ("", 'muted'))
-                ctk.CTkLabel(row, text=mark, width=22, font=icon_font(12), text_color=THEME[color]).pack(side="right")
-                label(row, value).pack(side="right", padx=6)
+                name_label = label(row, "", anchor="w")
+                name_label.pack(side="left")
+                mark_label = ctk.CTkLabel(row, text="", width=22, font=icon_font(12))
+                mark_label.pack(side="right")
+                value_label = label(row, "")
+                value_label.pack(side="right", padx=6)
+                self.row_labels.append((name_label, value_label, mark_label))
             if len(rows) > MAX_ROWS:
                 label(self.rows, f"e mais {len(rows) - MAX_ROWS}", 12, color='muted', anchor="w").pack(fill="x")
             if not rows:  # um quadro vazio manteria a altura anterior
                 ctk.CTkFrame(self.rows, height=1, fg_color="transparent").pack()
+        if rows is not None:
+            for labels, (name, value, state) in zip(self.row_labels, rows):
+                name_label, value_label, mark_label = labels
+                mark, color = {"ok": (CHECK, 'ok'), "bad": (CROSS, 'bad')}.get(state, ("", 'muted'))
+                name_label.configure(text=name)
+                value_label.configure(text=value)
+                mark_label.configure(text=mark, text_color=THEME[color])
         self.note.configure(text=note)
         if note:
             self.note.pack(fill="x", padx=14, pady=(4, 0), before=self.buttons)

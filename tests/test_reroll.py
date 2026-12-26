@@ -257,6 +257,8 @@ Stat Multiplier: +9%"""
 class RerollCase(unittest.TestCase):
     def setUp(self):
         self.engine = AutomationEngine(Mock())
+        self.engine.app.root.after.side_effect = lambda delay, callback, *args: callback(*args)
+        self.engine.app.root.after_idle.side_effect = lambda callback: callback()
         self.reader = Mock()
         self.dungeon = Reading(parse_tooltip(DUNGEON), button=(547, 473))
         self.target = criteria("dungeon", [{"name": "Boss Life", "required": True},
@@ -352,6 +354,17 @@ class WaitForChange(RerollCase):
     def test_late_game(self):
         self.assertTrue(self.items(self.bad, self.bad, self.bad, self.good, self.good)[0])
         self.assertEqual(1, self.clicks())
+
+    def test_values_draw_before_click_and_wait_for_current_target(self):
+        events = []
+        self.engine.app.show_progress.side_effect = lambda mode, mods, *args: events.append(mods[0].value)
+        self.engine.app.root.after_idle.side_effect = lambda callback: (events.append("draw"), callback())
+        self.pyautogui.mouseDown.side_effect = lambda **kwargs: events.append("click")
+        self.pyautogui.position.return_value = (100, 200)
+        self.reader.read.side_effect = [self.bad, self.bad, self.good, self.good]
+        rule = criteria("values", [{"name": "Health", "value": "999"}])
+        self.assertTrue(self.engine._loop("values", self.reader, rule, 0, 0, 5)[0])
+        self.assertEqual(events, [10, "draw", "click", 999, "draw"])
 
     def test_never_changes(self):
         with self.assertRaisesRegex(ValueError, "igual em 5 rolls seguidos"):
