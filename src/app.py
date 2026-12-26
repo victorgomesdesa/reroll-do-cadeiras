@@ -483,6 +483,7 @@ class GameAutomation:
         mode, tab = self._mode()
         if not mode or self.is_running:
             return
+        tab.card.refresh_actions()
         place = "Abra o Dungeon Master" if mode == "dungeon" else "Deixe o mouse sobre o item"
         try:
             Criteria.from_tab(mode, tab)

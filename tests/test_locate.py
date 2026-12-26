@@ -208,7 +208,10 @@ class Locate(unittest.TestCase):
                 patch("src.ocr_engine.find_game", return_value=(0, 0, *images[0].size)), \
                 patch("src.ocr_engine.capture", side_effect=lambda area: images[mouse.mouseDown.call_count]):
             mouse.position.return_value = (400, 300)
-            result = AutomationEngine(Mock())._loop("values", AutoReader(), rule, 0, 0, 1)
+            app = Mock()
+            app.root.after.side_effect = lambda delay, callback, *args: callback(*args)
+            app.root.after_idle.side_effect = lambda callback: callback()
+            result = AutomationEngine(app)._loop("values", AutoReader(), rule, 0, 0, 1)
             self.assertEqual((True, "Alvo encontrado após 1 reroll(s)."), result)
 
     @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")

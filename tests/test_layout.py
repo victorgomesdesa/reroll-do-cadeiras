@@ -76,6 +76,23 @@ class App(unittest.TestCase):
         found = [widget.cget("text")] if hasattr(widget, "_text") else []
         return found + [t for child in widget.winfo_children() for t in self.texts(child)]
 
+    def test_toggle_attribute_from_reading(self):
+        tab = self.app.tab_values
+        previous = tab.get_entries_data()
+        self.addCleanup(tab.load_data, previous)
+        self.addCleanup(tab.card.clear)
+        tab.load_data([])
+        tab.card.show([("Mana", "+15%", "T4", None), ("Health", "+100", "", "implicit")])
+        self.assertEqual(len(tab.card.actions), 1)
+        _, action = tab.card.actions[0]
+        action.invoke()
+        self.assertEqual(tab.get_entries_data(), [
+            {"name": "Mana", "value": "15%", "tier": "4", "tier_mode": "min"}])
+        self.assertEqual(action.cget("text"), "−")
+        action.invoke()
+        self.assertEqual(tab.get_entries_data(), [])
+        self.assertEqual(action.cget("text"), "+")
+
     def test_old_config_round_trip(self):
         self.app.show_page("dungeon")
         self.app.save_config()

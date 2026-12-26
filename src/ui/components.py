@@ -9,6 +9,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from src.attributes import name_key
 from src.catalog import item_kind, search
 from src.config import THEME, UI_CONFIG, get_icon_path
 from src.ui.icons import kind_badge
@@ -87,9 +88,12 @@ class ReadingCard:
     STATES = {"ok": (CHECK, "atende", 'ok'), "bad": (CROSS, "não atende", 'bad'), "": ("", "fora do alvo", 'muted'),
               None: ("", "não comparado", 'muted'), "implicit": ("", "implícito", 'muted')}
 
-    def __init__(self, parent, on_test, kinds=False):
+    def __init__(self, parent, on_test, kinds=False, selected_names=None, on_toggle=None):
         """kinds: mostra o tipo de cada modificador. Só serve para itens."""
         self.kinds = kinds
+        self.selected_names = selected_names
+        self.on_toggle = on_toggle
+        self.actions = []
         self.frame = ctk.CTkFrame(parent, fg_color=THEME['card'], corner_radius=9)
         self.frame.pack(fill="x", pady=(14, 4))
         head = ctk.CTkFrame(self.frame, fg_color="transparent")
@@ -111,12 +115,17 @@ class ReadingCard:
         ou "implicit" (nunca muda e não entra na busca)."""
         for child in self.rows.winfo_children():
             child.destroy()
+        self.actions.clear()
         self.clear_button.pack(side="right", padx=(0, 12))
         for name, value, tier, state in rows:
             mark, text, state_color = self.STATES[state]
             row = ctk.CTkFrame(self.rows, fg_color="transparent")
             row.pack(fill="x")
             fixed = state == "implicit"
+            if self.on_toggle and not fixed:
+                action = link(row, "+", lambda n=name, v=value, t=tier: self.on_toggle(n, v, t), width=30)
+                action.pack(side="right")
+                self.actions.append((name, action))
             kind = item_kind(name) if self.kinds and not fixed else None
             if self.kinds:
                 badge(row, kind).pack(side="left", padx=(0, 9))
@@ -127,6 +136,15 @@ class ReadingCard:
             label(row, value, color='muted' if fixed else 'text', width=80, anchor="w").pack(side="right")
         if note:
             label(self.rows, note, color=color, anchor="w", justify="left", wraplength=640).pack(fill="x")
+        self.refresh_actions()
+
+    def refresh_actions(self):
+        if self.actions:
+            selected = self.selected_names()
+            for name, action in self.actions:
+                symbol = "−" if name_key(name) in selected else "+"
+                if action.cget("text") != symbol:
+                    action.configure(text=symbol)
 
 
 class AttributeRow:
