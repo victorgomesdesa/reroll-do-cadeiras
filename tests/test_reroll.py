@@ -95,6 +95,25 @@ class Items(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_item("Modifiers\nT3 Health +12\nT? Mana ?").validate(False, False)
 
+    def test_count_messages(self):
+        def message(mode, names, minimum):
+            tab = Mock()
+            tab.get_entries_data.return_value = [{"name": name} for name in names]
+            tab.get_mode.return_value = "MIN"
+            tab.get_min_count.return_value = minimum
+            with self.assertRaises(ValueError) as error:
+                Criteria.from_tab(mode, tab)
+            return str(error.exception)
+
+        ring = ["Cooldown Reduction", "Critical Damage", "Penetration"]
+        self.assertEqual(message("attributes", ring, "4"),
+                         "Você pediu 4 atributos, mas a lista só tem 3. Mude para 3 ou menos.")
+        self.assertEqual(message("dungeon", ["Boss Life"], "2"),
+                         "Você pediu 2 modificadores, mas a lista só tem 1. Mude para 1 ou menos.")
+        self.assertIn("a partir de 1", message("attributes", ring, "0"))
+        self.assertIn("a partir de 1", message("attributes", ring, ""))
+        self.assertEqual(message("attributes", [], "4"), "Adicione pelo menos um atributo à lista.")
+
     def test_impossible_dungeon(self):
         with self.assertRaises(ValueError):
             criteria("dungeon", [{"name": f"mod {i}"} for i in range(7)])

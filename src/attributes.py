@@ -144,11 +144,17 @@ class Criteria:
             rules = tuple(Requirement.from_row(row, mode == "values") for row in data)
             count = len(rules)
             if mode != "values" and tab.get_mode() == "MIN":
-                if not tab.get_min_count().isdigit():
-                    raise ValueError("Informe um mínimo inteiro.")
-                count = int(tab.get_min_count())
-        if not 1 <= count <= len(rules):
-            raise ValueError("Defina os atributos e um mínimo entre 1 e o total de linhas.")
+                text = tab.get_min_count()
+                count = int(text) if text.isdigit() else 0
+        kind = "modificador" if mode == "dungeon" else "atributo"
+        if not rules:
+            raise ValueError(f"Adicione pelo menos um {kind} à lista.")
+        if count < 1:
+            raise ValueError("Em Pelo menos, use um número inteiro a partir de 1.")
+        if count > len(rules):
+            plural = "modificadores" if mode == "dungeon" else "atributos"
+            raise ValueError(f"Você pediu {count} {plural}, mas a lista só tem {len(rules)}. "
+                             f"Mude para {len(rules)} ou menos.")
         if mode == "dungeon":
             if len({rule.name for rule in rules}) != len(rules):
                 raise ValueError("Remova os nomes de mods repetidos.")
