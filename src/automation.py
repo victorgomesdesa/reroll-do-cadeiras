@@ -11,7 +11,7 @@ from src.window import is_game_title
 
 CHANGE_LIMIT = 3  # segundos à espera do novo roll
 SAME_LIMIT = 5  # rolls seguidos com o item igual: menos que isso pode ser sorteio repetido
-SAME_LIMIT_VALUES = 15  # item único, sem tiers: só o valor rola, e há poucos valores para sortear
+SAME_LIMIT_VALUES = 15  # implícitos e item único, sem tiers: só o valor rola, e há poucos valores para sortear
 
 
 def check_window(point):
@@ -74,9 +74,9 @@ class AutomationEngine:
 
     def _progress(self, mode, reading, criteria, attempts, limit, found, message):
         if not self.cancelled.is_set():
-            self.app.log_to_detail(" • ".join(map(str, reading.modifiers)), "info")
+            self.app.log_to_detail(" • ".join(map(str, reading.rows)), "info")
             self.app.log_to_detail(f"Rerolls {attempts} • {message}", "success" if found else "info")
-            self.app.show_progress(mode, reading.modifiers, criteria, attempts, limit)
+            self.app.show_progress(mode, reading.rows, criteria, attempts, limit)
 
     def _wait_change(self, reader, previous, dungeon, needs_tiers, delay):
         """Só devolve um roll novo lido duas vezes. None significa cancelado.
@@ -95,7 +95,7 @@ class AutomationEngine:
             retry = reading.problem and monotonic() < deadline
             if not reading.missing and not retry:
                 reading.validate(dungeon, needs_tiers)
-                if reading.modifiers != previous:
+                if reading.rows != previous:
                     break
             if monotonic() >= deadline:
                 if not (reading.missing or reading.confirmed or dungeon):
@@ -109,7 +109,7 @@ class AutomationEngine:
         again = reader.read()
         if self.cancelled.is_set():
             return None
-        if again.modifiers != reading.modifiers:
+        if again.rows != reading.rows:
             raise ValueError("Leituras diferentes após o reroll.")
         return again
 
@@ -128,21 +128,24 @@ class AutomationEngine:
                 if reading is None:
                     break
             reading.validate(dungeon, needs_tiers)
-            same = same + 1 if reading.modifiers == previous else 0
-            same_limit = SAME_LIMIT if any(attr.tier is not None for attr in reading.modifiers) else SAME_LIMIT_VALUES
+            same = same + 1 if reading.rows == previous else 0
+            same_limit = SAME_LIMIT if any(attr.tier is not None for attr in reading.rows) else SAME_LIMIT_VALUES
             if same == same_limit:
-                raise ValueError(f"O item continuou igual em {same_limit} rolls seguidos. "
-                                 "Confira se há recursos e se o material está selecionado.")
-            found, message = criteria.check(reading.modifiers)
+                rolled, other = "implícitos", "modificadores, use a aba Modificadores"
+                if not reading.implicit:
+                    rolled, other = "modificadores", "implícitos, use a aba Implícitos"
+                raise ValueError(f"Os {rolled} continuaram iguais em {same_limit} rolls seguidos. Confira se há "
+                                 f"recursos e se o material está selecionado. Se ele rola {other}.")
+            found, message = criteria.check(reading.rows)
             if self.cancelled.is_set():
                 break
-            self.app.root.after(0, self.app.learn, mode, reading.modifiers)
+            self.app.root.after(0, self.app.learn, mode, reading.rows)
             self.app.root.after(0, self._progress, mode, reading, criteria, attempts, limit, found, message)
             if found:
                 return True, f"Alvo encontrado após {attempts} reroll(s)."
             if attempts == limit:
                 return False, f"Limite de {limit} reroll(s) atingido."
-            previous = reading.modifiers
+            previous = reading.rows
             point = reading.button if dungeon else tuple(pyautogui.position())
             if point is None:
                 raise ValueError("Botão Reroll Mods não confirmado.")

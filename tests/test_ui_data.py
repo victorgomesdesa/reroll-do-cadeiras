@@ -1,13 +1,25 @@
 """Dados das telas: presets antigos, nomes desconhecidos e fonte de leitura."""
+import json
+import tempfile
 import tkinter as tk
 import unittest
+from pathlib import Path
 from unittest.mock import Mock
 
-from src.catalog import DUNGEON_NAMES, ITEM_KINDS, ITEM_NAMES, item_kind, new_names, same_words, unknown_names
+from src.catalog import (
+    DUNGEON_NAMES, IMPLICIT_NAMES, ITEM_KINDS, ITEM_NAMES, implicit_kind, item_kind, new_names, same_words, unknown_names
+)
 from src.config import AUTO, MANUAL, capture_source
+from src.presets import PresetManager
 
 
 class Names(unittest.TestCase):
+    def test_every_implicit_has_a_colour(self):
+        self.assertEqual(len(IMPLICIT_NAMES), len(set(IMPLICIT_NAMES)))
+        for name in (*IMPLICIT_NAMES, "Critical Damage", "Chaos Damage"):
+            self.assertIsNotNone(implicit_kind(name), name)
+        self.assertEqual(("attack", "unique"), (implicit_kind("Damage"), item_kind("Damage")))
+
     def test_item_kinds(self):
         """O total em defesa e a recuperação em suporte. Cada nome tem um tipo só."""
         self.assertEqual(len(ITEM_NAMES), len(set(ITEM_NAMES)))
@@ -58,6 +70,28 @@ class Names(unittest.TestCase):
         self.assertEqual(["Lava Walk"], app.learned["item"])
 
 
+class Presets(unittest.TestCase):
+    def test_values_presets_move_without_losing_any(self):
+        """A aba Valores virou parte de Modificadores."""
+        health, mana = [{"name": "Health", "value": "800"}], [{"name": "Mana", "value": "100"}]
+        kept = {"attributes": mana, "mode": "MIN", "min_count": "1"}
+        moved = {"attributes": health, "mode": "ALL", "min_count": "3"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "presets.json"
+            path.write_text(json.dumps({"values": {"Preset 1": health, "Arco": health, "Vazio": []},
+                                        "search": {"Preset 1": kept, "Arco": {"attributes": []}}, "t7": {}}), "utf8")
+            manager = PresetManager(str(path))
+            for _ in range(2):
+                manager.move_values_presets()
+                saved = manager.load_all_presets()
+                self.assertEqual({"Preset 1": kept, "Preset 1 (Valores)": moved, "Arco": moved}, saved["search"])
+                self.assertNotIn("values", saved)
+            for _ in range(2):
+                manager.keep_preset("search", "Preset 1", moved)
+            self.assertEqual(moved, manager.get_preset("search", "Preset 1 (cópia)"))
+            self.assertEqual(4, len(manager.get_preset_names("search")))
+
+
 class Source(unittest.TestCase):
     def test_missing_capture_mode_is_auto(self):
         self.assertEqual(AUTO, capture_source({"source": "OCR", "regions": {"item": [1, 2, 3, 4]}}))
@@ -84,24 +118,25 @@ class Rows(unittest.TestCase):
 
     def tab(self, kind):
         app = Mock()
-        app.names = {"item": list(ITEM_NAMES), "dungeon": list(DUNGEON_NAMES)}
+        app.names = {"item": list(ITEM_NAMES), "dungeon": list(DUNGEON_NAMES),
+                     "implicit": list(IMPLICIT_NAMES)}
         return kind(self.root, app)
 
     def test_legacy_row_round_trip(self):
-        from src.ui.tabs import SearchTab, ValuesTab
+        from src.ui.tabs import ImplicitsTab, SearchTab
         old = [{"name": "Health", "value": "800", "tier": "6"}]
-        for kind, data in ((ValuesTab, old), (SearchTab, {"attributes": old})):
+        for kind in (ImplicitsTab, SearchTab):
             with self.subTest(tab=kind.__name__):
                 tab = self.tab(kind)
-                tab.load_data(data)
+                tab.load_data({"attributes": old})
                 saved = tab.get_entries_data()
-                self.assertEqual("exact", saved[0]["tier_mode"])
-                tab.load_data(saved if kind is ValuesTab else {"attributes": saved})
+                self.assertEqual("exact" if tab.has_tier else None, saved[0].get("tier_mode"))
+                tab.load_data({"attributes": saved})
                 self.assertEqual(saved, tab.get_entries_data())
 
     def test_new_row_default(self):
-        from src.ui.tabs import ValuesTab
-        row = self.tab(ValuesTab).entries[0]
+        from src.ui.tabs import SearchTab
+        row = self.tab(SearchTab).entries[0]
         row.set_name("Health")
         self.assertNotIn("tier_mode", row.to_dict())
         row.tier_entry.insert(0, "6")

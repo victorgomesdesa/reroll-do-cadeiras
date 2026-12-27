@@ -20,7 +20,7 @@ from src.config import (
     APP_VERSION, AUTO, DEFAULT_HOTKEYS, DEFAULT_SETTINGS, MANUAL,
     THEME, UI_CONFIG, capture_source
 )
-from src.catalog import DUNGEON_NAMES, ITEM_NAMES, new_names, unknown_names
+from src.catalog import DUNGEON_NAMES, IMPLICIT_NAMES, ITEM_NAMES, new_names, unknown_names
 from src.presets import PresetManager, ConfigManager
 from src.ocr_engine import AutoReader, OCREngine, OCRReader
 from src.readers import JsonReader
@@ -28,7 +28,7 @@ from src.attributes import Criteria, name_key
 from src.automation import AutomationEngine
 from src.updater import AutoUpdater
 from src.window import find_game
-from src.ui.tabs import ValuesTab, SearchTab, DungeonTab, T7Tab, SkillSpamTab
+from src.ui.tabs import ImplicitsTab, SearchTab, DungeonTab, T7Tab, SkillSpamTab
 from src.ui.components import (
     LogWindow, button, entry, font, label, option_menu, set_icon, with_key
 )
@@ -44,7 +44,8 @@ ctk.set_appearance_mode(UI_CONFIG['appearance_mode'])
 ctk.set_default_color_theme(UI_CONFIG['color_theme'])
 
 
-PAGES = ("values", "attributes", "t7", "dungeon", "skill")  # a ordem é a do active_tab salvo
+PAGES = ("implicits", "attributes", "t7", "dungeon", "skill")  # a ordem é a do active_tab salvo
+ITEM_PAGES = PAGES[:3]
 
 
 def tier_text(attr):
@@ -82,8 +83,9 @@ class GameAutomation:
         
         self.regions = {}
         self.json_path = ""
-        self.names = {"item": list(ITEM_NAMES), "dungeon": list(DUNGEON_NAMES)}
-        self.learned = {"item": [], "dungeon": []}
+        self.names = {"item": list(ITEM_NAMES), "dungeon": list(DUNGEON_NAMES),
+                      "implicit": list(IMPLICIT_NAMES)}
+        self.learned = {"item": [], "dungeon": [], "implicit": []}
         self.confirmed_names = set()
         
         # Skill spam
@@ -140,16 +142,17 @@ class GameAutomation:
         self.content.grid(row=0, column=1, sticky="nsew")
         self._build_bar()
         
-        self.tab_values = ValuesTab(self.content, self)
+        self.tab_implicits = ImplicitsTab(self.content, self)
         self.tab_search = SearchTab(self.content, self)
         self.tab_t7 = T7Tab(self.content, self)
         self.tab_dungeon = DungeonTab(self.content, self)
         self.tab_skill_spam = SkillSpamTab(self.content, self)
-        self.tabs = dict(zip(PAGES, (self.tab_values, self.tab_search, self.tab_t7,
+        self.tabs = dict(zip(PAGES, (self.tab_implicits, self.tab_search, self.tab_t7,
                                      self.tab_dungeon, self.tab_skill_spam)))
+        self.preset_tabs = {tab.preset_type: tab for tab in (self.tab_implicits, self.tab_search, self.tab_t7,
+                                                             self.tab_dungeon)}
         self._build_settings()
-        self.mode = PAGES[0]
-        self.item_mode = PAGES[0]
+        self.mode = self.item_mode = "attributes"
         self.show_page(self.mode)
         self._update_hotkey_labels()
         for event in ("<KeyRelease>", "<ButtonRelease-1>"):
@@ -250,9 +253,9 @@ class GameAutomation:
         else:
             self.mode = name
             self.tabs[name].show()
-        if name in PAGES[:3]:
+        if name in ITEM_PAGES:
             self.item_mode = name
-        chosen = "item" if name in PAGES[:3] else name
+        chosen = "item" if name in ITEM_PAGES else name
         for menu in self.menus:
             menu.select(chosen)
         if name in ("skill", "settings"):
@@ -496,15 +499,16 @@ class GameAutomation:
             self.update_status("Pronto para iniciar", "success", f"{place} e aperte {self.hotkeys['start']} no jogo.")
 
     def _reader(self, mode, implicits=False):
-        dungeon = mode == "dungeon"
+        """implicits: na busca de modificadores, lê também os implícitos, só para mostrar."""
+        dungeon, only_implicits = mode == "dungeon", mode == "implicits"
         if self.source.get() == "JSON":
-            return JsonReader(self.json_path, dungeon)
+            return JsonReader(self.json_path, dungeon, only_implicits)
         if self.source.get() == AUTO:
-            return AutoReader(dungeon, implicits)
+            return AutoReader(dungeon, implicits, only_implicits)
         region = self.regions.get("dungeon" if dungeon else "item")
         if not region:
             raise ValueError("Marque a área desta aba primeiro ou use Automático.")
-        return OCRReader(region, dungeon, implicits)
+        return OCRReader(region, dungeon, implicits, only_implicits)
 
     def test_capture_detailed(self):
         """Prévia e automação usam a mesma fonte e as mesmas regras."""
@@ -522,7 +526,7 @@ class GameAutomation:
         """Depois do F1, mostra a leitura do item marcado, e não a do teste anterior."""
         mode, tab = self._mode()
         if mode:
-            reader = OCRReader(self.region, mode == "dungeon", implicits=True)
+            reader = OCRReader(self.region, mode == "dungeon", True, mode == "implicits")
             self._show_test(mode, tab, lambda: reader.read_marked(screenshot, origin))
 
     def _show_test(self, mode, tab, read):
@@ -531,20 +535,21 @@ class GameAutomation:
             reading = read()
             if reading.text:
                 self.log_to_detail(reading.text)
-            implicits = [(*row[:3], "implicit") for row in self._card_rows(reading.implicits, None)]
-            rows = self._card_rows(reading.modifiers, None)
+            if not reading.implicit:
+                implicits = [row[:2] for row in self._card_rows(reading.implicits, None)]
+            rows = self._card_rows(reading.rows, None)
             reading.validate(mode == "dungeon", mode == "t7")
             criteria = Criteria.from_tab(mode, tab)
             if any(rule.tier is not None for rule in criteria.rules):
                 reading.validate(False, True)
-            rows = self._card_rows(reading.modifiers, criteria)
-            found, reason = criteria.check(reading.modifiers)
+            rows = self._card_rows(reading.rows, criteria)
+            found, reason = criteria.check(reading.rows)
             note, kind = ("Este já atende ao alvo.", "ok") if found else ("Ainda não atende ao alvo.", "")
             self.log_to_detail(reason)
         except Exception as exc:
             note = str(exc)
         self.log_to_detail(" • ".join(" ".join(row[:3]) for row in rows) or note)
-        tab.card.show(implicits + rows, note, {"ok": 'ok', "warning": 'warning', "": 'muted'}[kind])
+        tab.card.show(rows, note, {"ok": 'ok', "warning": 'warning', "": 'muted'}[kind], implicits)
         if not self._has_focus():
             self.panel.message("Teste sem cliques", kind,
                                [(name, f"{value} {tier}".strip(), state) for name, value, tier, state in rows], note)
@@ -611,9 +616,14 @@ class GameAutomation:
         self.root.lift()
         self.root.focus_force()
 
+    @staticmethod
+    def _names_kind(mode):
+        """Lista de nomes usada pela tela."""
+        return {"dungeon": "dungeon", "implicits": "implicit"}.get(mode, "item")
+
     def learn(self, mode, modifiers):
         """Acrescenta à lista os nomes novos de uma leitura válida."""
-        self.add_names("dungeon" if mode == "dungeon" else "item", [a.key for a in modifiers])
+        self.add_names(self._names_kind(mode), [a.key for a in modifiers])
 
     def add_names(self, kind, names):
         found = new_names(names, self.names[kind])
@@ -625,7 +635,7 @@ class GameAutomation:
         rows = tab.get_entries_data()
         if mode == "t7":
             rows = rows["specific_attributes"] if rows["mode"] == "SPECIFIC" else []
-        unknown = unknown_names(rows, self.names["dungeon" if mode == "dungeon" else "item"], self.confirmed_names)
+        unknown = unknown_names(rows, self.names[self._names_kind(mode)], self.confirmed_names)
         if not unknown:
             return True
         lines = [f"{name} não está na lista." + (f" Você quis dizer {near}?" if near else "")
@@ -892,14 +902,7 @@ class GameAutomation:
     
     def _get_preset_combo(self, tab_type):
         """Retorna o combo de presets para o tipo."""
-        if tab_type == 'values':
-            return self.tab_values.preset_selector
-        elif tab_type == 'search':
-            return self.tab_search.preset_selector
-        elif tab_type == 't7':
-            return self.tab_t7.preset_selector
-        else:
-            return self.tab_dungeon.preset_selector
+        return self.preset_tabs[tab_type].preset_selector
     
     def _create_new_preset_dialog(self, tab_type):
         """Abre diálogo para criar novo preset."""
@@ -914,23 +917,7 @@ class GameAutomation:
     
     def _save_preset(self, tab_type, name):
         """Salva um preset."""
-        if tab_type == 'values':
-            data = self.tab_values.get_entries_data()
-        elif tab_type == 'search':
-            data = {
-                'attributes': self.tab_search.get_entries_data(),
-                'mode': self.tab_search.get_mode(),
-                'min_count': self.tab_search.get_min_count()
-            }
-        elif tab_type == 't7':
-            data = self.tab_t7.get_entries_data()
-        else:
-            data = {
-                'attributes': self.tab_dungeon.get_entries_data(),
-                'mode': self.tab_dungeon.get_mode(),
-                'min_count': self.tab_dungeon.get_min_count()
-            }
-        
+        data = self.preset_tabs[tab_type].get_preset()
         self.preset_manager.save_preset(tab_type, name, data)
         self._get_preset_combo(tab_type).set_selected(name)
         self._update_preset_combos()
@@ -945,18 +932,8 @@ class GameAutomation:
         if data is None:
             return
         
-        if tab_type == 'values':
-            self.tab_values.load_data(data)
-            self.tab_values.preset_selector.set_selected(name)
-        elif tab_type == 'search':
-            self.tab_search.load_data(data)
-            self.tab_search.preset_selector.set_selected(name)
-        elif tab_type == 't7':
-            self.tab_t7.load_data(data)
-            self.tab_t7.preset_selector.set_selected(name)
-        else:
-            self.tab_dungeon.load_data(data)
-            self.tab_dungeon.preset_selector.set_selected(name)
+        self.preset_tabs[tab_type].load_data(data)
+        self.preset_tabs[tab_type].preset_selector.set_selected(name)
         
         self.log(f"📂 Preset '{name}' carregado")
     
@@ -964,7 +941,7 @@ class GameAutomation:
         """Atualiza os combos de presets."""
         self.preset_manager.ensure_default_presets()
         
-        for tab_type in ['values', 'search', 't7', 'dungeon']:
+        for tab_type in self.preset_tabs:
             names = self.preset_manager.get_preset_names(tab_type)
             combo = self._get_preset_combo(tab_type)
             combo.update_values(names)
@@ -980,9 +957,13 @@ class GameAutomation:
                 'regions': self.regions,
                 'source': "JSON" if self.source.get() == "JSON" else "OCR",
                 'capture_mode': "manual" if self.source.get() == MANUAL else "auto",
-                'learned_names': self.learned,
+                # As versões antigas não abrem com um tipo de nome que não conhecem.
+                'learned_names': {kind: self.learned[kind] for kind in ("item", "dungeon")},
+                'learned_implicits': self.learned["implicit"],
                 'json_path': self.json_path,
-                'attributes': self.tab_values.get_entries_data(),
+                'implicit_attributes': self.tab_implicits.get_entries_data(),
+                'implicit_min_mode': self.tab_implicits.get_mode(),
+                'implicit_min_count': self.tab_implicits.get_min_count(),
                 'search_attributes': self.tab_search.get_entries_data(),
                 'dungeon_attributes': self.tab_dungeon.get_entries_data(),
                 't7_config': self.tab_t7.get_entries_data(),
@@ -1005,9 +986,23 @@ class GameAutomation:
         except Exception as e:
             self.log(f"⚠️ Erro ao salvar: {e}")
     
+    def _merge_values_tab(self, config, search):
+        """Junta a antiga aba Valores com Atributos. Abre a que estava em uso e guarda a outra em um preset."""
+        values = {"attributes": config.get("attributes") or [], "mode": "ALL", "min_count": "3"}
+        if not values["attributes"]:
+            return search
+        if not search["attributes"]:
+            return values
+        shown, kept, name = search, values, "Valores (anterior)"
+        if config.get("active_tab") == 0:
+            shown, kept, name = values, search, "Atributos (anterior)"
+        self.preset_manager.keep_preset("search", name, kept)
+        return shown
+
     def load_config(self):
         """Carrega configurações."""
         try:
+            self.preset_manager.move_values_presets()
             config = self.config_manager.load_config()
             if not config:
                 self._update_preset_combos()
@@ -1019,6 +1014,7 @@ class GameAutomation:
             self.source.set(capture_source(config))
             for kind, names in config.get("learned_names", {}).items():
                 self.add_names(kind, names)
+            self.add_names("implicit", config.get("learned_implicits", []))
             # Delays
             if config.get('delay'):
                 self.delay_var.set(config['delay'])
@@ -1027,11 +1023,19 @@ class GameAutomation:
             if config.get('max_attempts'):
                 self.max_attempts_var.set(config['max_attempts'])
             
-            self.tab_values.load_data(config.get("attributes", []))
-            self.tab_search.load_data({
+            old = "implicit_attributes" not in config
+            search = {
                 "attributes": config.get("search_attributes", []),
                 "mode": config.get("min_attributes_mode", "ALL"),
                 "min_count": config.get("min_attributes_count", "3"),
+            }
+            if old:
+                search = self._merge_values_tab(config, search)
+            self.tab_search.load_data(search)
+            self.tab_implicits.load_data({
+                "attributes": config.get("implicit_attributes", []),
+                "mode": config.get("implicit_min_mode", "ALL"),
+                "min_count": config.get("implicit_min_count", "1"),
             })
             self.tab_dungeon.load_data({
                 "attributes": config.get("dungeon_attributes", []),
@@ -1049,7 +1053,9 @@ class GameAutomation:
             
             # Aba ativa
             if config.get('active_tab') in range(len(PAGES)):
-                self.show_page(PAGES[config['active_tab']])
+                page = PAGES[config['active_tab']]
+                # O lugar da aba Implícitos era da aba Valores.
+                self.show_page("attributes" if old and page == "implicits" else page)
             
             # Lugar do painel, se o monitor ainda existir
             place = config.get('panel_position')

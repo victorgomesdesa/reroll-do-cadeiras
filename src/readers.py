@@ -19,16 +19,22 @@ class Reading:
     missing: bool = False  # a caixa não está na tela
     confirmed: bool = False  # a fonte dispensa a segunda leitura
     effects: int = 0  # linhas laranja de item único, que não têm valor
+    implicit: bool = False  # os rolls são dos Implicits, e não dos Modifiers
+
+    @property
+    def rows(self):
+        """Linhas que os rolls mudam. As do outro quadro ficam paradas, porque o material é outro."""
+        return self.implicits if self.implicit else self.modifiers
 
     def validate(self, dungeon, needs_tiers):
         if self.problem:
             raise ValueError(self.problem)
-        if not self.modifiers:
-            raise ValueError("Nenhum modificador identificado.")
+        if not self.rows:
+            raise ValueError("Nenhum implícito identificado." if self.implicit else "Nenhum modificador identificado.")
         if dungeon and (len(self.modifiers) != 6 or not all(
                 mod.is_complete_dungeon_mod() for mod in self.modifiers)):
             raise ValueError("É preciso ler os seis mods completos da dungeon.")
-        if needs_tiers and not any(a.tier is not None for a in self.modifiers):
+        if needs_tiers and not any(a.tier is not None for a in self.rows):
             raise ValueError("Este item não mostra tier. Busque pelo valor mínimo, com o Tier em branco.")
 
 
@@ -57,8 +63,9 @@ def decode_attribute(row):
 class JsonReader:
     """Contrato opcional para um exportador autorizado. Não acessa o cliente."""
 
-    def __init__(self, path, dungeon=False):
+    def __init__(self, path, dungeon=False, implicit=False):
         self.path = Path(path)
+        self.implicit = implicit
         self.kind = "dungeon" if dungeon else "item"
         self.last_revision = None
 
@@ -81,6 +88,7 @@ class JsonReader:
         if not isinstance(doc.get("modifiers"), list) or not isinstance(doc.get("implicits", []), list):
             raise ValueError("Listas de atributos inválidas.")
         result = Reading(tuple(map(decode_attribute, doc["modifiers"])),
-                         tuple(map(decode_attribute, doc.get("implicits", []))), confirmed=True)
+                         tuple(map(decode_attribute, doc.get("implicits", []))), confirmed=True,
+                         implicit=self.implicit)
         self.last_revision = revision
         return result

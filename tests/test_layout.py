@@ -76,11 +76,56 @@ class App(unittest.TestCase):
         found = [widget.cget("text")] if hasattr(widget, "_text") else []
         return found + [t for child in widget.winfo_children() for t in self.texts(child)]
 
+    def setUp(self):
+        self.app.tab_search.load_data({"attributes": SAVED["attributes"]})
+
+    def test_values_tab_joins_modifiers(self):
+        """Abre a aba que estava em uso e guarda a outra em um preset."""
+        values = {"attributes": SAVED["attributes"], "mode": "ALL", "min_count": "3"}
+        search = {"attributes": SAVED["search_attributes"], "mode": "MIN", "min_count": "1"}
+        keep = self.app.preset_manager.keep_preset
+        for tab, shown, kept, name in ((0, values, search, "Atributos (anterior)"),
+                                       (1, search, values, "Valores (anterior)")):
+            keep.reset_mock()
+            self.assertEqual(shown, self.app._merge_values_tab({**SAVED, "active_tab": tab}, search))
+            keep.assert_called_once_with("search", name, kept)
+        keep.reset_mock()
+        self.assertEqual(values, self.app._merge_values_tab(SAVED, {**search, "attributes": []}))
+        self.assertEqual(search, self.app._merge_values_tab({"attributes": []}, search))
+        keep.assert_not_called()
+
+    def test_active_tab_of_old_config(self):
+        self.addCleanup(setattr, self.config.load_config, "return_value", SAVED)
+        for config, page in (({**SAVED, "active_tab": 0}, "attributes"),
+                             ({**SAVED, "active_tab": 0, "implicit_attributes": [{"name": "Damage", "value": "50%"}]},
+                              "implicits")):
+            self.config.load_config.return_value = config
+            self.app.load_config()
+            self.assertEqual(page, self.app.mode)
+        self.assertEqual("Damage", self.app.tab_implicits.entries[0].get_name())
+        self.assertEqual("Pronto para iniciar", self.app.status_label.cget("text"))
+
+    def test_implicits_tab_compares_only_implicits(self):
+        self.app.show_page("implicits")
+        self.app.tab_implicits.load_data({"attributes": [{"name": "Damage", "value": "80%"}]})
+        reading = Reading(parse_tooltip("Penetration +5%"), parse_tooltip("Damage +77%\nAll Spells +10"), implicit=True)
+        with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=reading))):
+            self.app.test_capture_detailed()
+        texts = self.texts(self.app.tab_implicits.card.rows)
+        for text in ("Damage", "+77%", "não atende", "All Spells", "fora do alvo"):
+            self.assertIn(text, texts)
+        self.assertNotIn("Penetration", texts)
+
     def test_old_config_round_trip(self):
+        self.app.load_config()
         self.app.show_page("dungeon")
         self.app.save_config()
         saved = self.config.save_config.call_args[0][0]
+        self.assertNotIn("attributes", saved)  # a aba Valores não existe mais
+        self.assertEqual([], saved["implicit_attributes"])
         for key, value in SAVED.items():
+            if key == "attributes":
+                continue
             with self.subTest(key=key):
                 got = saved[key]
                 if key == "search_attributes":
@@ -88,7 +133,7 @@ class App(unittest.TestCase):
                 self.assertEqual(value, got)
 
     def test_pages(self):
-        for name in ("values", "attributes", "t7", "dungeon"):
+        for name in ("implicits", "attributes", "t7", "dungeon"):
             self.app.show_page(name)
             self.root.update_idletasks()
             self.assertEqual(name, self.app._mode()[0])
@@ -100,17 +145,17 @@ class App(unittest.TestCase):
         self.assertEqual((None, None), self.app._mode())
 
     def test_ready_only_with_a_target(self):
-        self.app.show_page("values")
+        self.app.show_page("attributes")
         self.assertEqual("Pronto para iniciar", self.app.status_label.cget("text"))
-        row = self.app.tab_values.entries[0]
+        row = self.app.tab_search.entries[0]
         row.set_name("")
         row.value_entry.delete(0, "end")
         self.app.refresh_ready()
         self.assertEqual("Falta configurar", self.app.status_label.cget("text"))
-        self.app.tab_values.load_data(SAVED["attributes"])
+        self.app.tab_search.load_data({"attributes": SAVED["attributes"]})
 
     def test_preset_actions_keep_the_name(self):
-        selector = self.app.tab_values.preset_selector
+        selector = self.app.tab_search.preset_selector
         selector.set_selected("Preset 1")
         selector.on_delete = Mock()
         selector.combo.set(selector.DELETE)
@@ -119,17 +164,17 @@ class App(unittest.TestCase):
         self.assertEqual("Preset 1", selector.get_selected())
 
     def test_reading_card(self):
-        self.app.show_page("values")
+        self.app.show_page("attributes")
         reading = Reading(parse_tooltip("T5 Health +742\nT3 Mana +5"))
         with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=reading))):
             self.app.test_capture_detailed()
-        texts = self.texts(self.app.tab_values.card.rows)
+        texts = self.texts(self.app.tab_search.card.rows)
         for text in ("Health", "+742", "T5", "não atende", "Mana", "fora do alvo"):
             self.assertIn(text, texts)
 
     def test_clear_reading(self):
-        self.app.show_page("values")
-        card = self.app.tab_values.card
+        self.app.show_page("attributes")
+        card = self.app.tab_search.card
         card.show([("Health", "+742", "T5", "ok")])
         self.root.update()
         self.assertTrue(card.clear_button.winfo_manager())
@@ -140,7 +185,7 @@ class App(unittest.TestCase):
         self.assertTrue(any("Nenhuma leitura" in text for text in self.texts(card.rows)))
 
     def test_menu_highlight_and_click(self):
-        self.app.show_page("values")
+        self.app.show_page("attributes")
         top, bottom = self.app.menus
         scale = top._get_widget_scaling()
         self.assertEqual(("item", "item"), (top.selected, bottom.selected))
@@ -168,11 +213,11 @@ class App(unittest.TestCase):
         bottom._click(at(60, 20))
         self.assertEqual("settings", bottom.selected)
         top._click(at(60, 20))
-        self.assertEqual(("values", "item"), (self.app.mode, top.selected))
+        self.assertEqual(("attributes", "item"), (self.app.mode, top.selected))
 
     def test_item_modifiers_show_their_kind(self):
-        self.app.show_page("values")
-        row = self.app.tab_values.entries[0]
+        self.app.show_page("attributes")
+        row = self.app.tab_search.entries[0]
         old = row.get_name()
 
         def shown():
@@ -187,7 +232,7 @@ class App(unittest.TestCase):
         row.show_suggestions()
         self.assertEqual((THEME["support"], kind_badge("support")), shown())
         row.choose(old)
-        card = self.app.tab_values.card
+        card = self.app.tab_search.card
         card.show([("Haste On Use", "+4%", "T3", "ok")])
         self.assertIn(THEME["support"], [w.cget("text_color") for w in card.rows.winfo_children()[0].winfo_children()])
         card.clear()
@@ -201,7 +246,7 @@ class App(unittest.TestCase):
         tab.card.clear()
 
     def test_marking_replaces_the_last_reading(self):
-        self.app.show_page("values")
+        self.app.show_page("attributes")
         old, new = (Reading(parse_tooltip(text)) for text in ("T5 Health +742", "T3 Gold +22%"))
         with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=old))):
             self.app.test_capture_detailed()
@@ -210,37 +255,39 @@ class App(unittest.TestCase):
             reader.return_value.read_marked.return_value = new
             self.app._read_marked("imagem", (0, 0))
         reader.return_value.read_marked.assert_called_once_with("imagem", (0, 0))
-        texts = self.texts(self.app.tab_values.card.rows)
+        texts = self.texts(self.app.tab_search.card.rows)
         self.assertIn("Gold", texts)
         self.assertNotIn("+742", texts)
 
     def test_incomplete_reading_is_not_compared(self):
-        self.app.show_page("values")
+        self.app.show_page("attributes")
         reading = Reading(parse_tooltip("T5 Health +842"), problem="Há linhas de Modifiers ilegíveis.")
         with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=reading))):
             self.app.test_capture_detailed()
-        texts = self.texts(self.app.tab_values.card.rows)
+        texts = self.texts(self.app.tab_search.card.rows)
         self.assertIn("não comparado", texts)
         self.assertNotIn("fora do alvo", texts)
 
     def test_implicits_are_shown_but_not_compared(self):
-        self.app.show_page("values")
+        self.app.show_page("attributes")
         reading = Reading(parse_tooltip("Penetration +5%"), parse_tooltip("Damage +77%"))
         with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=reading))):
             self.app.test_capture_detailed()
-        rows = [self.texts(row) for row in self.app.tab_values.card.rows.winfo_children()]
-        self.assertTrue({"Damage", "+77%", "implícito"} <= set(rows[0]), rows[0])
-        self.assertIn("Penetration", rows[1])
-        self.assertNotIn("implícito", rows[1])
+        rows = [self.texts(row) for row in self.app.tab_search.card.rows.winfo_children()]
+        first = [next(text for text in row if text) for row in rows if any(row)]
+        self.assertLess(first.index("Penetration"), first.index("Implícitos"))
+        self.assertEqual("Damage", first[-1])
+        self.assertIn("+77%", rows[-1])
+        self.assertFalse({"atende", "não atende", "fora do alvo"} & set(rows[-1]), rows[-1])
 
     def test_panel_during_and_after(self):
-        self.app.show_page("values")
+        self.app.show_page("attributes")
         tab = Mock(get_entries_data=Mock(return_value=[{"name": "Health", "value": "800"},
                                                        {"name": "Gold", "value": "1"}]))
         self.app.is_running = True
         self.app.panel.start(100, "F6")
-        self.app.show_progress("values", parse_tooltip("T5 Health +842\nT3 Mana +5"),
-                               Criteria.from_tab("values", tab), 37, 100)
+        self.app.show_progress("attributes", parse_tooltip("T5 Health +842\nT3 Mana +5"),
+                               Criteria.from_tab("attributes", tab), 37, 100)
         self.root.update()
         texts = self.texts(self.app.panel)
         for text in ("Rolando", "37 de 100", "Health", "+842 T5", "Gold", "não saiu"):
@@ -291,7 +338,7 @@ class App(unittest.TestCase):
         self.app._setup_local_hotkeys(True)
         self.app._setup_local_hotkeys(False)
         self.app._update_hotkey_labels()
-        self.app.show_page("values")
+        self.app.show_page("attributes")
         self.assertEqual("Iniciar", self.app.start_button.cget("text"))
         self.assertEqual("Atalho Iniciar desligado", self.app.status_label.cget("text"))
         self.app.save_config()

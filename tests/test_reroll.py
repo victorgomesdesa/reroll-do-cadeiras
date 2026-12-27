@@ -75,7 +75,7 @@ class Items(unittest.TestCase):
         self.assertIsNone(parse_line("T4 Health +20 T7"))
 
     def test_values_and_tiers_on_same_line(self):
-        target = criteria("values", [{"name": "Health", "tier": "T4", "value": "800"},
+        target = criteria("attributes", [{"name": "Health", "tier": "T4", "value": "800"},
                                      {"name": "Health Percent", "tier": "6", "value": "31,5%"}])
         self.assertTrue(target.check(parse_item(ARMOR).modifiers)[0])
         self.assertFalse(target.check(parse_tooltip("T4 Health +50\nT6 Health +825\nT6 Health +32%"))[0])
@@ -89,7 +89,7 @@ class Items(unittest.TestCase):
     def test_invalid_input(self):
         for rows in ([], [{"name": "Life", "value": "abc"}], [{"name": "Life", "value": "2", "tier": "??"}]):
             with self.assertRaises(ValueError):
-                criteria("values", rows)
+                criteria("attributes", rows)
         with self.assertRaises(ValueError):
             parse_item("Implicits\nHealth +400").validate(False, False)
         with self.assertRaises(ValueError):
@@ -107,12 +107,14 @@ class Items(unittest.TestCase):
 
         ring = ["Cooldown Reduction", "Critical Damage", "Penetration"]
         self.assertEqual(message("attributes", ring, "4"),
-                         "Você pediu 4 atributos, mas a lista só tem 3. Mude para 3 ou menos.")
+                         "Você pediu 4 modificadores, mas a lista só tem 3. Mude para 3 ou menos.")
         self.assertEqual(message("dungeon", ["Boss Life"], "2"),
                          "Você pediu 2 modificadores, mas a lista só tem 1. Mude para 1 ou menos.")
         self.assertIn("a partir de 1", message("attributes", ring, "0"))
         self.assertIn("a partir de 1", message("attributes", ring, ""))
-        self.assertEqual(message("attributes", [], "4"), "Adicione pelo menos um atributo à lista.")
+        self.assertEqual(message("attributes", [], "4"), "Adicione pelo menos um modificador à lista.")
+        self.assertEqual(message("implicits", ["Damage"], "2"),
+                         "Você pediu 2 implícitos, mas a lista só tem 1. Mude para 1 ou menos.")
 
     def test_impossible_dungeon(self):
         with self.assertRaises(ValueError):
@@ -121,8 +123,8 @@ class Items(unittest.TestCase):
             criteria("dungeon", [{"name": "Boss Life"}, {"name": "boss  life"}])
 
     def test_health_regen_units(self):
-        flat = criteria("values", [{"name": "Health Regen", "value": "30"}])
-        relative = criteria("values", [{"name": "Health Regen", "value": "30%"}])
+        flat = criteria("attributes", [{"name": "Health Regen", "value": "30"}])
+        relative = criteria("attributes", [{"name": "Health Regen", "value": "30%"}])
         self.assertFalse(flat.check(parse_tooltip("T3 Health Regen +32%"))[0])
         self.assertFalse(relative.check(parse_tooltip("T3 Health Regen +112"))[0])
 
@@ -354,7 +356,7 @@ class WaitForChange(RerollCase):
         self.assertEqual(1, self.clicks())
 
     def test_never_changes(self):
-        with self.assertRaisesRegex(ValueError, "igual em 5 rolls seguidos"):
+        with self.assertRaisesRegex(ValueError, "iguais em 5 rolls seguidos.*use a aba Implícitos"):
             self.items(*[self.bad] * 99, limit=50)
         self.assertEqual(5, self.clicks())
 
@@ -375,13 +377,32 @@ class WaitForChange(RerollCase):
                 clicks = self.clicks()
                 while self.clicks() == clicks:
                     yield item
-        rule = criteria("values", [{"name": "Damage Reduction", "value": "5"}])
+        rule = criteria("attributes", [{"name": "Damage Reduction", "value": "5"}])
         self.pyautogui.position.return_value = (100, 200)
         self.reader.read.side_effect = rolls(15, parse_item("Damage Reduction +5%"))
-        self.assertTrue(self.engine._loop("values", self.reader, rule, 0, 0, 50)[0])
+        self.assertTrue(self.engine._loop("attributes", self.reader, rule, 0, 0, 50)[0])
         self.reader.read.side_effect = rolls(16, parse_item("Damage Reduction +5%"))
-        with self.assertRaisesRegex(ValueError, "igual em 15 rolls seguidos"):
-            self.engine._loop("values", self.reader, rule, 0, 0, 50)
+        with self.assertRaisesRegex(ValueError, "iguais em 15 rolls seguidos"):
+            self.engine._loop("attributes", self.reader, rule, 0, 0, 50)
+
+    def test_implicits_roll_with_the_modifiers_still(self):
+        """O material dos implícitos não mexe nos modificadores, e o contrário também vale."""
+        def item(value):
+            return Reading(parse_tooltip("T3 Health +10"), parse_tooltip(f"Physical Damage +{value}%"), implicit=True)
+
+        def rolls(*values):
+            for value in values:
+                clicks = self.clicks()
+                while self.clicks() == clicks:
+                    yield item(value)
+        rule = criteria("implicits", [{"name": "Physical Damage", "value": "350%"}])
+        self.pyautogui.position.return_value = (100, 200)
+        self.reader.read.side_effect = rolls(*range(301, 330), 355)
+        self.assertEqual((True, "Alvo encontrado após 29 reroll(s)."),
+                         self.engine._loop("implicits", self.reader, rule, 0, 0, 50))
+        self.reader.read.side_effect = rolls(*[301] * 99)
+        with self.assertRaisesRegex(ValueError, "implícitos continuaram iguais em 15.*use a aba Modificadores"):
+            self.engine._loop("implicits", self.reader, rule, 0, 0, 50)
 
     def roll(self, readings):
         self.pyautogui.position.return_value = (100, 200)

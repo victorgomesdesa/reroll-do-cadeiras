@@ -8,7 +8,7 @@ from PIL import Image, ImageEnhance
 from src.attributes import Criteria, parse_line, parse_tooltip
 from src.automation import AutomationEngine
 from src.config import get_tesseract_path
-from src.ocr_engine import SIDE, AutoReader, OCREngine, OCRReader, hide_effects, locate_items, parse_item
+from src.ocr_engine import NO_IMPLICITS, SIDE, AutoReader, OCREngine, OCRReader, hide_effects, locate_items, parse_item
 
 FIXTURES = Path(__file__).parent / "fixtures" / "itens"
 EXPECTED = {
@@ -202,13 +202,13 @@ class Locate(unittest.TestCase):
         """O mesmo anel antes (Penetration +5%) e depois (+9%) do material que rola os valores."""
         images = [screen("107"), screen("108")]
         rows = [{"name": "Penetration", "value": "8%"}]
-        rule = Criteria.from_tab("values", Mock(get_entries_data=Mock(return_value=rows)))
+        rule = Criteria.from_tab("attributes", Mock(get_entries_data=Mock(return_value=rows)))
         with patch("src.automation.pyautogui") as mouse, patch("src.automation.keyboard"), \
                 patch("src.automation.check_window"), \
                 patch("src.ocr_engine.find_game", return_value=(0, 0, *images[0].size)), \
                 patch("src.ocr_engine.capture", side_effect=lambda area: images[mouse.mouseDown.call_count]):
             mouse.position.return_value = (400, 300)
-            result = AutomationEngine(Mock())._loop("values", AutoReader(), rule, 0, 0, 1)
+            result = AutomationEngine(Mock())._loop("attributes", AutoReader(), rule, 0, 0, 1)
             self.assertEqual((True, "Alvo encontrado após 1 reroll(s)."), result)
 
     @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")
@@ -228,6 +228,19 @@ class Locate(unittest.TestCase):
                 self.assertEqual(("", parse_tooltip(expected)), (reading.problem, reading.implicits))
                 self.assertEqual(parse_tooltip(EXPECTED[name].replace("|", "\n")), reading.modifiers)
                 self.assertEqual((), OCREngine().read_window_item(image).implicits)
+
+    @unittest.skipUnless(Path(get_tesseract_path()).is_file(), "Tesseract ausente")
+    def test_rolling_implicits_reads_only_them(self):
+        """Pela janela do jogo e pela área marcada."""
+        for name, expected in (("067", "Damage +79%\nAll Spells +13"), ("103", "Melee Damage +46\nBasic Damage +36%"),
+                               ("106", "")):
+            image = Image.open(FIXTURES / f"{name}.png").convert("RGB")
+            engine = OCREngine(only_implicits=True)
+            for read in (engine.read_window_item, engine.read_item):
+                with self.subTest(item=name, read=read.__name__):
+                    reading = read(image)
+                    self.assertEqual(((), parse_tooltip(expected)), (reading.modifiers, reading.rows))
+                    self.assertEqual("" if expected else NO_IMPLICITS, reading.problem)
 
     def test_only_orange_lines_are_hidden(self):
         for name, effects in (("067", 1), ("100", 0), ("103", 1), ("104", 1), ("105", 1), ("106", 0)):
