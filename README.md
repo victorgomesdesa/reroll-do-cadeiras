@@ -38,7 +38,7 @@ Em **Última leitura**, o botão **+** leva a linha lida para a lista de alvos, 
 
 O campo de nome sugere opções enquanto você digita. Um nome fora da lista pede confirmação antes de iniciar. Nomes novos lidos no jogo entram na lista.
 
-- **Implícitos** busca pelo valor dos implícitos. Para Physical Damage de pelo menos 350%, digite `Physical Damage` e `350%`. Não há tier.
+- **Implícitos** preenche os alvos ao testar a leitura do item. Cada leitura válida remove os alvos ausentes, mantém os mínimos já ajustados dos implícitos em comum e usa o valor lido como mínimo dos novos. Ajuste o mínimo desejado antes de iniciar a rolagem. Nomes novos ficam salvos no catálogo local.
 - **Modificadores** permite deixar o mínimo ou o tier vazios. Para Health de pelo menos 800 em T4, digite `Health`, `800` e `4`. Para percentuais, use o nome da tela e o sufixo % no valor, como `Health Regen` e `32%`. O nome `Health Percent` continua aceitando o mínimo `32` de presets antigos.
 - Para combinar T4 Health e T6 Health Percent, adicione duas linhas e use Todos. Uma linha lida só pode atender a um requisito por vez. Esta aba reúne as antigas Valores e Atributos, e os presets das duas são mantidos.
 - **Tier** pode ser "ou melhor" (T6 aceita T6, T7 e acima) ou "exato". Linhas novas começam em "ou melhor"; presets antigos abrem como "exato".
