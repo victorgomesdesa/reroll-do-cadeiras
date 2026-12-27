@@ -34,6 +34,25 @@ ITEM_KINDS = {
         "Earth Damage", "Lightning Spells", "Penetration",
     ),
 }
+# Implicits têm nomes que não saem em Modifiers. Vieram de capturas; os que faltarem são aprendidos nos rolls.
+IMPLICIT_KINDS = {
+    "attack": (
+        "Added Adaptive Damage", "Ailments Chance", "All Spells", "Attack Speed", "Basic Damage", "Boss Damage",
+        "Counterattack", "Critical Chance", "Damage", "Death Damage", "DoT Damage", "Duality Damage",
+        "Earth Damage", "Elemental Damage", "Fire Damage", "Holy Damage", "Ice Damage", "Lightning Damage",
+        "Magic Damage", "Melee Damage", "Physical Damage", "Ranged Damage", "Shield Damage",
+    ),
+    "defense": (
+        "Armor", "Block Chance", "Damage Reduction", "Dodge", "Energy Shield", "Energy Shield Percent",
+        "Health", "Health Percent", "Mana", "Spell Avoid",
+    ),
+    "support": (
+        "Energy Shield on Hit", "Experience", "Health Regen", "Health on Hit", "Movement Speed",
+        "Recovery Effectiveness",
+    ),
+    "attributes": ("Dexterity", "Strength", "Vitality"),
+}
+IMPLICIT_NAMES = tuple(sorted(name for names in IMPLICIT_KINDS.values() for name in names))
 ITEM_NAMES = tuple(sorted(name for names in ITEM_KINDS.values() for name in names))
 
 DUNGEON_NAMES = (
@@ -49,6 +68,15 @@ KIND_BY_NAME = {name_key(name): kind for kind, names in ITEM_KINDS.items() for n
 def item_kind(name):
     """Tipo de um modificador de item, ou None se o nome não for conhecido."""
     return KIND_BY_NAME.get(name_key(name))
+
+
+IMPLICIT_BY_NAME = {name_key(name): kind for kind, names in IMPLICIT_KINDS.items() for name in names}
+
+
+def implicit_kind(name):
+    """Tipo de um implícito. Os que não estão na lista seguem o do modificador de mesmo nome."""
+    key = name_key(name)
+    return IMPLICIT_BY_NAME.get(key) or item_kind(name) or ("attack" if key.endswith(" damage") else None)
 
 
 def search(text, names):

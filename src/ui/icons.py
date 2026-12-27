@@ -3,26 +3,30 @@ import math
 from functools import lru_cache
 
 import customtkinter as ctk
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 SMOOTH = 4  # desenha maior e reduz, para não serrilhar
 
-ICONS = {  # cor de cima e de baixo do quadrado
+ICONS = {  # cores do quadrado, de cima para baixo. As dos tipos vêm das gemas do jogo: brilho, meio e sombra
     "item": ("#e08a2e", "#a85a12"),
     "dungeon": ("#7c4ddb", "#5a30b0"),
     "skill": ("#2f8fe6", "#1c62ad"),
     "settings": ("#7d8896", "#4a5462"),
-    "attack": ("#e8475f", "#8f1734"),
-    "defense": ("#2fbd88", "#0c6349"),
-    "support": ("#a87ce9", "#5733a0"),
-    "attributes": ("#4896ec", "#184893"),
-    "unique": ("#f59a3c", "#a8480a"),
+    "attack": ("#ff4056", "#c01028", "#6b0004"),
+    "defense": ("#8fe05a", "#2ea349", "#0f4a3c"),
+    "support": ("#d9a0ff", "#8f3fe0", "#35107a"),
+    "attributes": ("#43e4fa", "#1590ee", "#0a3a9a"),
+    "unique": ("#ffc54d", "#f07a0c", "#7a2a00"),
 }
 
 
-def gradient(size, top, bottom):
+def gradient(size, *colors):
     ramp = Image.linear_gradient("L").resize(size)
-    return Image.composite(Image.new("RGB", size, bottom), Image.new("RGB", size, top), ramp)
+    picture, steps = Image.new("RGB", size, colors[0]), len(colors) - 1
+    for step, color in enumerate(colors[1:]):
+        part = ramp.point(lambda value: max(0, min(255, value * steps - 255 * step)))
+        picture = Image.composite(Image.new("RGB", size, color), picture, part)
+    return picture
 
 
 def box(size, area, radius):
@@ -48,10 +52,14 @@ def _glyph(name, size):
         for x, y in ((x1, y1), (x2, y2)):
             circle(x, y, width / 2)
 
-    if name in ("item", "attack"):  # espada
+    if name == "item":  # espada
         shape((20.6, 3.4), (15.8, 4), (7.2, 12.6), (11.4, 16.8), (20, 8.2))
         line(5, 11.6, 12.4, 19, 2.6)
         line(8.2, 15.8, 4.4, 19.6, 2.6)
+    elif name == "attack":  # duas espadas cruzadas
+        shape((22, 2), (18.3, 3.2), (3.1, 19.1), (4.9, 20.9), (20.8, 5.7))
+        line(4.4, 14.4, 9.6, 19.6, 2.2)
+        mask = ImageChops.lighter(mask, ImageOps.mirror(mask))
     elif name == "dungeon":  # portão com grade
         circle(12, 11.2, 8.2)
         shape((3.8, 11.2), (20.2, 11.2), (20.2, 20.6), (3.8, 20.6))
@@ -88,7 +96,7 @@ def tile(name, side, unit):
     shape = box(size, (0, 0, *size), side * 0.27 * unit)
     shine = ImageChops.subtract(shape, ImageChops.offset(shape, 0, round(unit))).point(lambda value: value // 4)
     picture.paste("#ffffff", mask=shine)
-    glyph = _glyph(name, round(side * 0.62 * unit))
+    glyph = _glyph(name, round(side * (0.72 if name == "attack" else 0.62) * unit))
     picture.paste("#ffffff", ((size[0] - glyph.width) // 2, (size[1] - glyph.height) // 2), glyph)
     return picture, shape
 

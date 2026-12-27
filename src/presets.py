@@ -4,6 +4,7 @@ Responsável por salvar, carregar e gerenciar presets de configuração.
 """
 import os
 import json
+from itertools import count
 
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -32,7 +33,7 @@ class PresetManager:
         except Exception as e:
             print(f"Erro ao carregar presets: {e}")
         
-        return {'values': {}, 'search': {}, 'dungeon': {}}
+        return {'implicit': {}, 'search': {}, 'dungeon': {}}
     
     def save_all_presets(self, presets):
         """
@@ -52,7 +53,7 @@ class PresetManager:
         Retorna lista de nomes de presets para um tipo de aba.
         
         Args:
-            tab_type: Tipo da aba ('values', 'search', 'dungeon').
+            tab_type: Tipo da aba ('implicit', 'search', 't7', 'dungeon').
             
         Returns:
             list: Lista de nomes de presets.
@@ -111,6 +112,36 @@ class PresetManager:
         
         return False
     
+    @staticmethod
+    def _add(group, name, extra, data):
+        """Guarda sem apagar outro: se o nome tiver outro conteúdo, tenta "nome (extra)", "nome (extra 2)"..."""
+        for number in count():
+            free = f"{name} ({extra}{'' if number == 1 else f' {number}'})" if number else name
+            current = group.get(free)
+            if not current or not current.get('attributes') or current == data:
+                group[free] = data
+                return
+    
+    def keep_preset(self, tab_type, name, data):
+        """Salva um preset novo sem substituir nenhum que já exista."""
+        presets = self.load_all_presets()
+        self._add(presets.setdefault(tab_type, {}), name, "cópia", data)
+        self.save_all_presets(presets)
+    
+    def move_values_presets(self):
+        """
+        Passa os presets da antiga aba Valores para Modificadores, que faz o mesmo com Todos.
+        Se o nome já estiver em uso, o que chega ganha "(Valores)" no nome.
+        """
+        presets = self.load_all_presets()
+        if 'values' not in presets:
+            return
+        search = presets.setdefault('search', {})
+        for name, rows in presets.pop('values').items():
+            if rows:
+                self._add(search, name, "Valores", {'attributes': rows, 'mode': 'ALL', 'min_count': '3'})
+        self.save_all_presets(presets)
+    
     def ensure_default_presets(self):
         """
         Garante que existe pelo menos um preset padrão em cada tipo.
@@ -118,14 +149,12 @@ class PresetManager:
         presets = self.load_all_presets()
         modified = False
         
-        for tab_type in ['values', 'search', 't7', 'dungeon']:
+        for tab_type in ['implicit', 'search', 't7', 'dungeon']:
             if 'Preset 1' not in presets.get(tab_type, {}):
                 if tab_type not in presets:
                     presets[tab_type] = {}
                 
-                if tab_type == 'values':
-                    presets[tab_type]['Preset 1'] = []
-                elif tab_type == 't7':
+                if tab_type == 't7':
                     presets[tab_type]['Preset 1'] = {
                         'mode': 'ANY',
                         'specific_attributes': []
@@ -134,7 +163,7 @@ class PresetManager:
                     presets[tab_type]['Preset 1'] = {
                         'attributes': [],
                         'mode': 'ALL',
-                        'min_count': '3' if tab_type == 'search' else '2'
+                        'min_count': {'implicit': '1', 'search': '3'}.get(tab_type, '2')
                     }
                 modified = True
         

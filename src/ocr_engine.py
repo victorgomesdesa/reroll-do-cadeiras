@@ -14,6 +14,7 @@ from src.window import capture, find_game
 
 
 FIXED = "Este item só tem efeito fixo: não há valor para rolar."
+NO_IMPLICITS = "Este item não tem implícitos para rolar."
 SIDE = 3  # colunas da borda lateral, que o OCR lê como | ou I
 # Traços horizontais dourados das bordas do VisionOT em escala nativa. A cor é (90, 80, 58), com folga
 # de 5 tons porque o jogo às vezes desenha a moldura um pouco transparente sobre o cenário.
@@ -151,10 +152,31 @@ def parse_item(text):
     return Reading(rows, implicit, text, "" if complete else "Há linhas de Modifiers ilegíveis.")
 
 
+def implicits_only(text):
+    """Leitura das linhas de Implicits de um texto que pode ter o item inteiro."""
+    lines = text.splitlines()
+    headers = [header(line) for line in lines]
+    if "modifiers" in headers and "implicits" not in headers:
+        return Reading((), text=text, problem=NO_IMPLICITS, implicit=True)
+    start = headers.index("implicits") + 1 if "implicits" in headers else 0
+    end = headers.index("modifiers") if "modifiers" in headers else len(lines)
+    return as_implicit(parse_item("\n".join(["Modifiers", *lines[start:end]])))
+
+
+def as_implicit(reading):
+    """Os dois quadros têm o mesmo formato e são lidos do mesmo jeito. Aqui as linhas vão para o lugar certo."""
+    return replace(reading, modifiers=(), implicits=reading.modifiers, effects=0, implicit=True,
+                   problem=NO_IMPLICITS if reading.problem == FIXED else reading.problem.replace("Modifiers", "Implicits"))
+
+
 class OCREngine:
-    def __init__(self, implicits=False):
-        """implicits: lê também esse quadro, só para mostrar no teste. Os rolls não precisam dele."""
+    def __init__(self, implicits=False, only_implicits=False):
+        """
+        implicits: lê também esse quadro, só para mostrar no teste de quem busca modificadores.
+        only_implicits: lê só esse quadro, para rolar os implícitos.
+        """
         self.implicits = implicits
+        self.only_implicits = only_implicits
 
     @staticmethod
     def capture_region(region):
@@ -171,12 +193,13 @@ class OCREngine:
             os.environ["TESSDATA_PREFIX"] = str(data)
         return pytesseract.image_to_string(image, lang="eng", config=config, timeout=6).strip()
 
-    def _read_mods(self, image):
-        """Lê uma moldura. None se não for a de Modifiers."""
+    def _read_mods(self, image, title="modifiers"):
+        """Lê uma moldura. None se não for a do título pedido."""
         image, effects = hide_effects(image)
         text = self.extract_text(prepare(image))
-        if not re.match(r"[\W_]*modifiers", normalize(text)):
+        if not re.match(rf"[\W_]*{title}", normalize(text)):
             return None
+        text = re.sub(title, "Modifiers", text, count=1, flags=re.I)
         first = replace(parse_item(text), effects=effects)
         if first.problem and first.modifiers:
             for filter in (Image.Resampling.LANCZOS, Image.Resampling.BICUBIC):
@@ -211,6 +234,8 @@ class OCREngine:
             return Reading((), problem="Nenhum item aberto. Deixe o mouse sobre o item.", missing=True)
         if len(items) > 1:
             return Reading((), problem="Mais de um item aberto.")
+        if self.only_implicits:
+            return self._read_implicit_box(image, items[0])
         for left, top, right, bottom in sorted(items[0], key=lambda b: b[1] - b[3]):
             if bottom - top < 35:
                 break
@@ -220,6 +245,14 @@ class OCREngine:
                     result = replace(result, implicits=self._read_implicits(image, items[0]))
                 return self._check_height(result, bottom - top)
         return Reading((), problem="Este item não tem Modifiers legíveis.")
+
+    def _read_implicit_box(self, image, item):
+        for left, top, right, bottom in item:
+            if bottom - top >= 35:
+                result = self._read_mods(image.crop((left + SIDE, top + 1, right - SIDE, bottom)), "implicits")
+                if result:
+                    return as_implicit(self._check_height(result, bottom - top))
+        return Reading((), problem=NO_IMPLICITS, implicit=True)
 
     def _read_implicits(self, image, item):
         for left, top, right, bottom in item:
@@ -231,6 +264,8 @@ class OCREngine:
 
     def read_item(self, image):
         image = image.convert("RGB")
+        if self.only_implicits:
+            return self._read_item_implicits(image)
         # Caixas de Implicits e Modifiers separadas por uma margem de 5 px.
         for (left, right), ys in borders(image).items():
             for top, bottom, following, end in zip(ys, ys[1:], ys[2:], ys[3:]):
@@ -251,6 +286,20 @@ class OCREngine:
             if best is None or len(result.modifiers) > len(best.modifiers):
                 best = result
         return best
+
+    def _read_item_implicits(self, image):
+        for (left, right), ys in borders(image).items():
+            result = self._read_implicit_box(image, [(left, top, right, bottom) for top, bottom in zip(ys, ys[1:])])
+            if result.problem != NO_IMPLICITS:
+                return result
+        # Só o texto, sem as molduras.
+        found = [implicits_only(self.extract_text(candidate))
+                 for candidate in (prepare(image), prepare(image, 85, 160), ImageOps.grayscale(image))]
+        # Se uma das leituras viu Modifiers e não Implicits, as linhas são dos modificadores.
+        for reading in found:
+            if reading.problem == NO_IMPLICITS:
+                return reading
+        return max(found, key=lambda reading: (not reading.problem and bool(reading.rows), len(reading.rows)))
 
     def read_dungeon(self, image):
         image = image.convert("RGB")
@@ -291,10 +340,10 @@ def shift_button(reading, area):
 
 
 class OCRReader:
-    def __init__(self, region, dungeon=False, implicits=False):
+    def __init__(self, region, dungeon=False, implicits=False, only_implicits=False):
         self.region = region
         self.dungeon = dungeon
-        self.engine = OCREngine(implicits)
+        self.engine = OCREngine(implicits, only_implicits)
 
     def _near(self, origin):
         x, y = origin[:2]
@@ -323,7 +372,7 @@ class OCRReader:
 
     def _read_area(self, image):
         reading = self.engine.read_item(image)
-        if not reading.problem or reading.problem == FIXED:
+        if not reading.problem or reading.problem in (FIXED, NO_IMPLICITS):
             return reading
         return replace(reading, missing=True, problem="Item não encontrado na área marcada. Deixe o mouse sobre "
                        "ele ou, em Ajustes, troque a Leitura para Automático.")
@@ -338,9 +387,9 @@ class OCRReader:
 class AutoReader:
     """Procura o item ou a dungeon na janela do jogo a cada leitura."""
 
-    def __init__(self, dungeon=False, implicits=False):
+    def __init__(self, dungeon=False, implicits=False, only_implicits=False):
         self.dungeon = dungeon
-        self.engine = OCREngine(implicits)
+        self.engine = OCREngine(implicits, only_implicits)
 
     def read(self):
         area = find_game()

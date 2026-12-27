@@ -92,12 +92,12 @@ class Requirement:
     tier_min: bool = False
 
     @classmethod
-    def from_row(cls, row, needs_value=False):
+    def from_row(cls, row):
         name = name_key(row["name"])
         value = str(row.get("value", "")).strip()
         tier = str(row.get("tier", "")).strip().lower()
-        if not name or (needs_value and not value):
-            raise ValueError("Preencha o nome e o valor mínimo de cada alvo.")
+        if not name:
+            raise ValueError("Preencha o nome de cada alvo.")
         if tier and not re.fullmatch(r"t?\d{1,2}", tier):
             raise ValueError(f"Tier inválido para {name}. Use um número ou T7, por exemplo.")
         if value and not re.fullmatch(NUMBER + r"\s*%?", value):
@@ -141,18 +141,17 @@ class Criteria:
                           for name in data["specific_attributes"])
             count = 1
         else:
-            rules = tuple(Requirement.from_row(row, mode == "values") for row in data)
+            rules = tuple(Requirement.from_row(row) for row in data)
             count = len(rules)
-            if mode != "values" and tab.get_mode() == "MIN":
+            if tab.get_mode() == "MIN":
                 text = tab.get_min_count()
                 count = int(text) if text.isdigit() else 0
-        kind = "modificador" if mode == "dungeon" else "atributo"
+        kind, plural = ("implícito", "implícitos") if mode == "implicits" else ("modificador", "modificadores")
         if not rules:
             raise ValueError(f"Adicione pelo menos um {kind} à lista.")
         if count < 1:
             raise ValueError("Em Pelo menos, use um número inteiro a partir de 1.")
         if count > len(rules):
-            plural = "modificadores" if mode == "dungeon" else "atributos"
             raise ValueError(f"Você pediu {count} {plural}, mas a lista só tem {len(rules)}. "
                              f"Mude para {len(rules)} ou menos.")
         if mode == "dungeon":

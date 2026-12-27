@@ -10,7 +10,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from src.attributes import name_key
-from src.catalog import item_kind, search
+from src.catalog import implicit_kind, search
 from src.config import THEME, UI_CONFIG, get_icon_path
 from src.ui.icons import kind_badge
 
@@ -86,10 +86,13 @@ def badge(parent, kind):
 class ReadingCard:
     """Última leitura da tela, com o que atende ao alvo."""
     STATES = {"ok": (CHECK, "atende", 'ok'), "bad": (CROSS, "não atende", 'bad'), "": ("", "fora do alvo", 'muted'),
-              None: ("", "não comparado", 'muted'), "implicit": ("", "implícito", 'muted')}
+              None: ("", "não comparado", 'muted')}
 
-    def __init__(self, parent, on_test, kinds=False, selected_names=None, on_toggle=None):
-        """kinds: mostra o tipo de cada modificador. Só serve para itens."""
+    def __init__(self, parent, on_test, kinds=None, selected_names=None, on_toggle=None):
+        """
+        kinds: função que dá o tipo de cada nome, mostrado com selo e cor. Só serve para itens.
+        on_toggle: põe a linha lida na lista de alvos ou a tira de lá, pelo botão + ou −.
+        """
         self.kinds = kinds
         self.selected_names = selected_names
         self.on_toggle = on_toggle
@@ -110,32 +113,24 @@ class ReadingCard:
         self.show([], "Nenhuma leitura ainda. Teste sem clicar antes de iniciar.")
         self.clear_button.pack_forget()
 
-    def show(self, rows, note="", color='muted'):
-        """rows: (nome, valor, tier, estado), com estado "ok", "bad", "" (fora do alvo), None (não comparado)
-        ou "implicit" (nunca muda e não entra na busca)."""
+    def show(self, rows, note="", color='muted', implicits=()):
+        """rows: (nome, valor, tier, estado), com estado "ok", "bad", "" (fora do alvo) ou None (não comparado).
+        implicits: (nome, valor) dos que o item tem, só para mostrar na busca de modificadores."""
         for child in self.rows.winfo_children():
             child.destroy()
         self.actions.clear()
         self.clear_button.pack(side="right", padx=(0, 12))
         for name, value, tier, state in rows:
-            mark, text, state_color = self.STATES[state]
-            row = ctk.CTkFrame(self.rows, fg_color="transparent")
-            row.pack(fill="x")
-            fixed = state == "implicit"
-            if self.on_toggle and not fixed:
-                action = link(row, "+", lambda n=name, v=value, t=tier: self.on_toggle(n, v, t), width=30)
-                action.pack(side="right")
-                self.actions.append((name, action))
-            kind = item_kind(name) if self.kinds and not fixed else None
-            if self.kinds:
-                badge(row, kind).pack(side="left", padx=(0, 9))
-            label(row, name, color=kind or ('muted' if fixed else 'text'), anchor="w").pack(side="left")
-            label(row, text, color=state_color, width=95, anchor="w").pack(side="right")
-            ctk.CTkLabel(row, text=mark, width=22, font=icon_font(12), text_color=THEME[state_color]).pack(side="right")
-            label(row, tier, color='muted', width=45, anchor="w").pack(side="right")
-            label(row, value, color='muted' if fixed else 'text', width=80, anchor="w").pack(side="right")
+            self._row(self.kinds and self.kinds(name), name, value, tier, *self.STATES[state], bool(self.on_toggle))
         if note:
             label(self.rows, note, color=color, anchor="w", justify="left", wraplength=640).pack(fill="x")
+        if implicits:
+            title = ctk.CTkFrame(self.rows, fg_color="transparent")
+            title.pack(fill="x", pady=(6, 0))
+            label(title, "Implícitos", 12, bold=True, color='muted').pack(side="left")
+            label(title, "fora desta busca", 12, color='muted', width=95, anchor="w").pack(side="right")
+            for name, value in implicits:
+                self._row(implicit_kind(name), name, value, "", "", "", 'muted')
         self.refresh_actions()
 
     def refresh_actions(self):
@@ -146,6 +141,23 @@ class ReadingCard:
                 if action.cget("text") != symbol:
                     action.configure(text=symbol)
 
+    def _row(self, kind, name, value, tier, mark, text, state_color, can_toggle=False):
+        row = ctk.CTkFrame(self.rows, fg_color="transparent")
+        row.pack(fill="x")
+        if can_toggle:
+            action = link(row, "+", lambda: self.on_toggle(name, value, tier), width=30)
+            action.pack(side="right")
+            self.actions.append((name, action))
+        elif self.on_toggle:  # mantém as colunas alinhadas
+            label(row, "", width=30).pack(side="right")
+        if self.kinds:
+            badge(row, kind).pack(side="left", padx=(0, 9))
+        label(row, name, color=kind or 'text', anchor="w").pack(side="left")
+        label(row, text, color=state_color, width=95, anchor="w").pack(side="right")
+        ctk.CTkLabel(row, text=mark, width=22, font=icon_font(12), text_color=THEME[state_color]).pack(side="right")
+        label(row, tier, color='muted', width=45, anchor="w").pack(side="right")
+        label(row, value, width=80, anchor="w").pack(side="right")
+
 
 class AttributeRow:
     """Linha de entrada para atributo com valor."""
@@ -153,7 +165,7 @@ class AttributeRow:
     WIDTHS = {"value": 95, "tier": 80, "mode": 120, "required": 120, "delete": 34}
 
     @classmethod
-    def heading(cls, parent, show_value=True, show_tier=True, show_required=False, kinds=False):
+    def heading(cls, parent, show_value=True, show_tier=True, show_required=False, kinds=None):
         """Títulos das colunas, na mesma ordem e largura dos campos."""
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", pady=(0, 2))
@@ -168,7 +180,7 @@ class AttributeRow:
             label(row, "Mínimo", 12, color='muted', width=cls.WIDTHS["value"], anchor="w").pack(side="right", padx=(6, 0))
 
     def __init__(self, parent, on_delete, name_val="", value_val="", show_value=True, show_required=False, tier_val=None,
-                 names=(), tier_mode="min", kinds=False):
+                 names=(), tier_mode="min", kinds=None):
         """
         Cria uma linha de atributo.
         
@@ -181,9 +193,9 @@ class AttributeRow:
             show_required: Se deve mostrar checkbox de obrigatório.
             names: Nomes oferecidos na lista.
             tier_mode: "min" (este tier ou melhor) ou "exact".
-            kinds: Se deve mostrar o tipo do modificador, com selo e cor.
+            kinds: Função que dá o tipo de um nome, mostrado com selo e cor.
         """
-        self.names = names
+        self.names, self.kinds = names, kinds
         self.outer = ctk.CTkFrame(parent, fg_color="transparent")
         self.outer.pack(fill="x", pady=3)
         self.frame = ctk.CTkFrame(self.outer, fg_color="transparent")
@@ -231,7 +243,7 @@ class AttributeRow:
     def show_kind(self):
         """Selo e cor do tipo do modificador escrito."""
         if self.badge:
-            kind = item_kind(self.get_name())
+            kind = self.kinds(self.get_name())
             self.badge.configure(image=kind_badge(kind))
             self.name_entry.configure(text_color=THEME[kind or 'text'])
 
@@ -250,7 +262,7 @@ class AttributeRow:
             self.suggestions.pack(fill="x", pady=(3, 0))
             for name in found:
                 button(self.suggestions, name, lambda name=name: self.choose(name), width=10, height=26,
-                       font=font(12), text_color=THEME[self.badge and item_kind(name) or 'text']).pack(
+                       font=font(12), text_color=THEME[self.badge and self.kinds(name) or 'text']).pack(
                     side="left", padx=(0, 5))
         return found
     

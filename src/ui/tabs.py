@@ -10,13 +10,14 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from src.attributes import name_key
+from src.catalog import implicit_kind, item_kind
 from src.config import THEME, UI_CONFIG
 from src.ui.components import (
     AttributeRow, PresetSelector, ReadingCard, entry, font, icon_font, label, link, segmented, with_key
 )
 
 
-ITEM_MODES = {"Valores": "values", "Atributos": "attributes", "T7": "t7"}
+ITEM_MODES = {"Implícitos": "implicits", "Modificadores": "attributes", "T7": "t7"}
 
 
 class BaseTab:
@@ -24,6 +25,7 @@ class BaseTab:
     preset_type = ""
     mode = ""
     title = ""
+    kinds = staticmethod(item_kind)  # tipo de cada nome, com selo e cor
 
     def __init__(self, parent, app):
         """
@@ -55,7 +57,7 @@ class BaseTab:
         self.body.pack(fill="both", expand=True, padx=(14, 6), pady=(0, 6))
         self._build_ui()
         self.card = ReadingCard(self.body, lambda: self.app.test_capture_detailed(),
-                                kinds=self.mode != "dungeon", selected_names=self.selected_names,
+                                kinds=self.kinds, selected_names=self.selected_names,
                                 on_toggle=self.toggle_reading if self.mode in ITEM_MODES.values() else None)
 
     def selected_names(self):
@@ -98,75 +100,31 @@ class BaseTab:
     def _on_delete_entry(self, entry):
         """Callback para exclusão de entrada."""
         if len(self.entries) <= 1:
-            messagebox.showwarning("Aviso", "É necessário ter pelo menos um atributo")
+            messagebox.showwarning("Aviso", "É necessário ter pelo menos uma linha")
             return
         
         self.entries.remove(entry)
         entry.destroy()
-        self.app.log("✓ Atributo removido")
+        self.app.log("✓ Linha removida")
         self.app.save_config()
 
     def update_instructions(self, hotkeys):
         self.card.test_button.configure(text=with_key("Testar leitura", hotkeys['test']))
 
 
-class ValuesTab(BaseTab):
-    """Todos os atributos com o valor mínimo pedido."""
-    preset_type = "values"
-    mode = "values"
-
-    def _build_ui(self):
-        """Constrói a interface da tela."""
-        label(self.body, "Parar quando o item tiver todos estes. O mínimo pode ser 800 ou 15%.",
-              color='muted', anchor="w").pack(fill="x", padx=4, pady=(0, 8))
-        AttributeRow.heading(self.body, kinds=True)
-        self.inner_frame = ctk.CTkFrame(self.body, fg_color="transparent")
-        self.inner_frame.pack(fill="x")
-        self.add_row()
-        link(self.body, "+ Adicionar atributo", self.add_row).pack(anchor="w", pady=(6, 0))
-
-    def add_row(self, name_val="", value_val="", tier_val="", tier_mode="min"):
-        """Adiciona uma linha de atributo."""
-        entry = AttributeRow(
-            self.inner_frame,
-            on_delete=self._on_delete_entry,
-            name_val=name_val,
-            value_val=value_val,
-            tier_val=tier_val,
-            tier_mode=tier_mode,
-            names=self.app.names["item"],
-            show_value=True,
-            show_required=False,
-            kinds=True
-        )
-        self.entries.append(entry)
-        
-        if name_val or value_val:
-            self.app.root.after(100, self.app.save_config)
-
-    def load_data(self, data):
-        """Carrega dados de um preset."""
-        self.clear_entries()
-        
-        for attr in data:
-            self.add_row(attr.get('name', ''), attr.get('value', ''), attr.get('tier', ''),
-                         attr.get('tier_mode', 'exact' if attr.get('tier') else 'min'))
-        
-        if not self.entries:
-            self.add_row()
-
-
 class SearchTab(BaseTab):
     """Busca por nome com restrições opcionais."""
     preset_type = "search"
     mode = "attributes"
-    help_text = "Mínimo e tier são opcionais. Os obrigatórios contam para o total."
-    add_text = "+ Adicionar atributo"
+    help_text = "Mínimo e tier são opcionais. O mínimo pode ser 800 ou 15%. Os obrigatórios contam para o total."
+    add_text = "+ Adicionar modificador"
+    names_kind = "item"
+    has_value = has_tier = True
+    min_count = "3"
     COUNT_MODES = {"Todos": "ALL", "Pelo menos": "MIN"}
 
     def _build_ui(self):
         """Constrói a interface da tela."""
-        full = self.preset_type == "search"
         count = ctk.CTkFrame(self.body, fg_color="transparent")
         count.pack(fill="x", padx=4, pady=(0, 6))
         label(count, "Parar com", color='muted').pack(side="left", padx=(0, 8))
@@ -174,11 +132,11 @@ class SearchTab(BaseTab):
         self.count_mode.set("Todos")
         self.count_mode.pack(side="left")
         self.min_count_entry = entry(count, width=48, justify="center")
-        self.min_count_entry.insert(0, "3")
+        self.min_count_entry.insert(0, self.min_count)
         self.min_count_entry.pack(side="left", padx=8)
         label(count, "destes", color='muted').pack(side="left")
         label(self.body, self.help_text, 12, color='muted', anchor="w").pack(fill="x", padx=4, pady=(0, 6))
-        AttributeRow.heading(self.body, full, full, True, kinds=full)
+        AttributeRow.heading(self.body, self.has_value, self.has_tier, True, kinds=self.kinds)
         self.inner_frame = ctk.CTkFrame(self.body, fg_color="transparent")
         self.inner_frame.pack(fill="x")
         self.add_row()
@@ -190,13 +148,13 @@ class SearchTab(BaseTab):
             self.inner_frame,
             on_delete=self._on_delete_entry,
             name_val=name_val,
-            show_value=self.preset_type == "search",
+            show_value=self.has_value,
             value_val=value_val,
-            tier_val=tier_val if self.preset_type == "search" else None,
+            tier_val=tier_val if self.has_tier else None,
             tier_mode=tier_mode,
-            names=self.app.names["item" if self.preset_type == "search" else "dungeon"],
+            names=self.app.names[self.names_kind],
             show_required=True,
-            kinds=self.preset_type == "search"
+            kinds=self.kinds
         )
         if required_val:
             entry.set_required(required_val)
@@ -221,7 +179,11 @@ class SearchTab(BaseTab):
         
         self.count_mode.set("Pelo menos" if data.get('mode') == "MIN" else "Todos")
         self.min_count_entry.delete(0, 'end')
-        self.min_count_entry.insert(0, data.get('min_count', '3'))
+        self.min_count_entry.insert(0, data.get('min_count', self.min_count))
+
+    def get_preset(self):
+        """Retorna o que é salvo em um preset."""
+        return {'attributes': self.get_entries_data(), 'mode': self.get_mode(), 'min_count': self.get_min_count()}
 
     def get_mode(self):
         """Retorna o modo selecionado."""
@@ -232,13 +194,28 @@ class SearchTab(BaseTab):
         return self.min_count_entry.get()
 
 
+class ImplicitsTab(SearchTab):
+    """Reroll só dos implícitos, com o material próprio. O tipo de cada linha é fixo e só o valor muda."""
+    preset_type = "implicit"
+    mode = "implicits"
+    kinds = staticmethod(implicit_kind)
+    help_text = "Use o material que rola os implícitos. Os modificadores do item não mudam e ficam fora desta busca."
+    add_text = "+ Adicionar implícito"
+    names_kind = "implicit"
+    has_tier = False
+    min_count = "1"
+
+
 class DungeonTab(SearchTab):
     """Reroll conjunto dos seis mods já adicionados no NPC."""
     preset_type = "dungeon"
     mode = "dungeon"
     title = "Dungeon"
+    kinds = None
+    names_kind = "dungeon"
+    has_value = has_tier = False
+    min_count = "2"
     help_text = "Abra o Dungeon Master com os 6 mods visíveis. Escolha só os nomes, sem tier ou valor."
-    add_text = "+ Adicionar modificador"
 
 
 class T7Tab(BaseTab):
@@ -268,7 +245,7 @@ class T7Tab(BaseTab):
     def _build_ui(self):
         """Constrói a interface da tela."""
         self.mode_var = tk.StringVar(value="ANY")
-        label(self.body, "Parar quando aparecer um T7. Para combinar tiers, use Atributos.",
+        label(self.body, "Parar quando aparecer um T7. Para combinar tiers, use Modificadores.",
               color='muted', anchor="w").pack(fill="x", padx=4, pady=(0, 10))
         for text, value in (("Qualquer atributo T7", "ANY"), ("Só nestes atributos", "SPECIFIC")):
             ctk.CTkRadioButton(self.body, text=text, variable=self.mode_var, value=value, font=font(),
@@ -305,6 +282,10 @@ class T7Tab(BaseTab):
             if attrs:
                 self.specific_attr_entry.insert(0, ', '.join(attrs))
             self._on_mode_change()
+
+    def get_preset(self):
+        """Retorna o que é salvo em um preset."""
+        return self.get_entries_data()
 
     def get_entries_data(self):
         """Retorna dados da configuração."""
