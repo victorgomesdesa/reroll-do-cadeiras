@@ -116,6 +116,33 @@ class App(unittest.TestCase):
             self.assertIn(text, texts)
         self.assertNotIn("Penetration", texts)
 
+    def test_toggle_attribute_from_reading(self):
+        tab = self.app.tab_search
+        previous = tab.get_entries_data()
+        self.addCleanup(tab.load_data, {"attributes": previous})
+        self.addCleanup(tab.card.clear)
+        tab.load_data({"attributes": []})
+        tab.card.show([("Mana", "+15%", "T4", None)], implicits=[("Health", "+100")])
+        self.assertEqual(len(tab.card.actions), 1)
+        _, action = tab.card.actions[0]
+        action.invoke()
+        self.assertEqual(tab.get_entries_data(), [
+            {"name": "Mana", "value": "15%", "tier": "4", "tier_mode": "min", "required": False}])
+        self.assertEqual(action.cget("text"), "−")
+        action.invoke()
+        self.assertEqual(tab.get_entries_data(), [])
+        self.assertEqual(action.cget("text"), "+")
+
+    def test_toggle_implicit_from_reading(self):
+        tab = self.app.tab_implicits
+        self.addCleanup(tab.load_data, {"attributes": tab.get_entries_data()})
+        self.addCleanup(tab.card.clear)
+        tab.load_data({"attributes": []})
+        tab.card.show([("Physical Damage", "+301%", "", None), ("Ranged Damage", "+222", "", None)])
+        tab.card.actions[0][1].invoke()
+        self.assertEqual([{"name": "Physical Damage", "value": "301%", "required": False}], tab.get_entries_data())
+        self.assertEqual(["−", "+"], [action.cget("text") for _, action in tab.card.actions])
+
     def test_old_config_round_trip(self):
         self.app.load_config()
         self.app.show_page("dungeon")
@@ -274,7 +301,7 @@ class App(unittest.TestCase):
         with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=reading))):
             self.app.test_capture_detailed()
         rows = [self.texts(row) for row in self.app.tab_search.card.rows.winfo_children()]
-        first = [next(text for text in row if text) for row in rows if any(row)]
+        first = [next(text for text in row if text not in ("", "+", "−")) for row in rows if any(row)]
         self.assertLess(first.index("Penetration"), first.index("Implícitos"))
         self.assertEqual("Damage", first[-1])
         self.assertIn("+77%", rows[-1])

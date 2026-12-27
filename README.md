@@ -34,6 +34,8 @@ O programa avalia o estado inicial e o resultado do último clique permitido. De
 
 O tipo de cada implícito é fixo, mas o valor pode ser rolado. O material dos implícitos é diferente do dos modificadores, por isso cada busca tem a sua aba. Durante os rolls no modo Automático, só o quadro da aba aberta é lido: **Implicits** em Implícitos e **Modifiers** nas outras. O outro quadro fica parado, e isso não interrompe os rolls. Em Modificadores e T7, o teste (F3) também mostra os implícitos, só para conferência. Na área manual, selecione os quadros inteiros de **Implicits** e **Modifiers**, incluindo as bordas, ou só o texto do quadro que vai rolar. Qualidade, nível, requisitos e o aprimoramento no título também ficam fora da busca. Para rerrolar, primeiro selecione no jogo o material de roll, porque o programa não o escolhe. Depois mantenha o cursor sobre o item. A ação é Shift + clique esquerdo. Em item único, o tipo de cada modificador é fixo e só o valor muda, com o material próprio para isso: busque pelo modificador e pelo valor mínimo. A linha laranja, como Bloody Pact, é um efeito sem valor e o programa a ignora.
 
+Em **Última leitura**, o botão **+** leva a linha lida para a lista de alvos, já com o valor e o tier, e o **−** tira de lá. Depois é só ajustar o mínimo.
+
 O campo de nome sugere opções enquanto você digita. Um nome fora da lista pede confirmação antes de iniciar. Nomes novos lidos no jogo entram na lista.
 
 - **Implícitos** busca pelo valor dos implícitos. Para Physical Damage de pelo menos 350%, digite `Physical Damage` e `350%`. Não há tier.

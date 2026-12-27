@@ -78,6 +78,27 @@ class AutomationEngine:
             self.app.log_to_detail(f"Rerolls {attempts} • {message}", "success" if found else "info")
             self.app.show_progress(mode, reading.rows, criteria, attempts, limit)
 
+    def _display_item(self, mode, reading, criteria, attempts, limit, found, message):
+        """Espera o Tk desenhar os valores antes de liberar outro clique."""
+        drawn = threading.Event()
+        errors = []
+
+        def display():
+            try:
+                self._progress(mode, reading, criteria, attempts, limit, found, message)
+                self.app.root.after_idle(drawn.set)
+            except Exception as exc:
+                errors.append(exc)
+                drawn.set()
+
+        self.app.root.after(0, display)
+        while not drawn.wait(0.05):
+            if self.cancelled.is_set():
+                return False
+        if errors:
+            raise errors[0]
+        return not self.cancelled.is_set()
+
     def _wait_change(self, reader, previous, dungeon, needs_tiers, delay):
         """Só devolve um roll novo lido duas vezes. None significa cancelado.
 
@@ -140,7 +161,10 @@ class AutomationEngine:
             if self.cancelled.is_set():
                 break
             self.app.root.after(0, self.app.learn, mode, reading.rows)
-            self.app.root.after(0, self._progress, mode, reading, criteria, attempts, limit, found, message)
+            if dungeon:
+                self.app.root.after(0, self._progress, mode, reading, criteria, attempts, limit, found, message)
+            elif not self._display_item(mode, reading, criteria, attempts, limit, found, message):
+                break
             if found:
                 return True, f"Alvo encontrado após {attempts} reroll(s)."
             if attempts == limit:

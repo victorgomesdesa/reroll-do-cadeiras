@@ -9,6 +9,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from src.attributes import name_key
 from src.catalog import implicit_kind, search
 from src.config import THEME, UI_CONFIG, get_icon_path
 from src.ui.icons import kind_badge
@@ -87,9 +88,15 @@ class ReadingCard:
     STATES = {"ok": (CHECK, "atende", 'ok'), "bad": (CROSS, "não atende", 'bad'), "": ("", "fora do alvo", 'muted'),
               None: ("", "não comparado", 'muted')}
 
-    def __init__(self, parent, on_test, kinds=None):
-        """kinds: função que dá o tipo de cada nome, mostrado com selo e cor. Só serve para itens."""
+    def __init__(self, parent, on_test, kinds=None, selected_names=None, on_toggle=None):
+        """
+        kinds: função que dá o tipo de cada nome, mostrado com selo e cor. Só serve para itens.
+        on_toggle: põe a linha lida na lista de alvos ou a tira de lá, pelo botão + ou −.
+        """
         self.kinds = kinds
+        self.selected_names = selected_names
+        self.on_toggle = on_toggle
+        self.actions = []
         self.frame = ctk.CTkFrame(parent, fg_color=THEME['card'], corner_radius=9)
         self.frame.pack(fill="x", pady=(14, 4))
         head = ctk.CTkFrame(self.frame, fg_color="transparent")
@@ -111,9 +118,10 @@ class ReadingCard:
         implicits: (nome, valor) dos que o item tem, só para mostrar na busca de modificadores."""
         for child in self.rows.winfo_children():
             child.destroy()
+        self.actions.clear()
         self.clear_button.pack(side="right", padx=(0, 12))
         for name, value, tier, state in rows:
-            self._row(self.kinds and self.kinds(name), name, value, tier, *self.STATES[state])
+            self._row(self.kinds and self.kinds(name), name, value, tier, *self.STATES[state], bool(self.on_toggle))
         if note:
             label(self.rows, note, color=color, anchor="w", justify="left", wraplength=640).pack(fill="x")
         if implicits:
@@ -123,10 +131,25 @@ class ReadingCard:
             label(title, "fora desta busca", 12, color='muted', width=95, anchor="w").pack(side="right")
             for name, value in implicits:
                 self._row(implicit_kind(name), name, value, "", "", "", 'muted')
+        self.refresh_actions()
 
-    def _row(self, kind, name, value, tier, mark, text, state_color):
+    def refresh_actions(self):
+        if self.actions:
+            selected = self.selected_names()
+            for name, action in self.actions:
+                symbol = "−" if name_key(name) in selected else "+"
+                if action.cget("text") != symbol:
+                    action.configure(text=symbol)
+
+    def _row(self, kind, name, value, tier, mark, text, state_color, can_toggle=False):
         row = ctk.CTkFrame(self.rows, fg_color="transparent")
         row.pack(fill="x")
+        if can_toggle:
+            action = link(row, "+", lambda: self.on_toggle(name, value, tier), width=30)
+            action.pack(side="right")
+            self.actions.append((name, action))
+        elif self.on_toggle:  # mantém as colunas alinhadas
+            label(row, "", width=30).pack(side="right")
         if self.kinds:
             badge(row, kind).pack(side="left", padx=(0, 9))
         label(row, name, color=kind or 'text', anchor="w").pack(side="left")

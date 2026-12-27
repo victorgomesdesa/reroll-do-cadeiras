@@ -9,6 +9,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from src.attributes import name_key
 from src.catalog import implicit_kind, item_kind
 from src.config import THEME, UI_CONFIG
 from src.ui.components import (
@@ -55,7 +56,30 @@ class BaseTab:
         self.body = ctk.CTkScrollableFrame(self.page, fg_color="transparent")
         self.body.pack(fill="both", expand=True, padx=(14, 6), pady=(0, 6))
         self._build_ui()
-        self.card = ReadingCard(self.body, lambda: self.app.test_capture_detailed(), self.kinds)
+        self.card = ReadingCard(self.body, lambda: self.app.test_capture_detailed(),
+                                kinds=self.kinds, selected_names=self.selected_names,
+                                on_toggle=self.toggle_reading if self.mode in ITEM_MODES.values() else None)
+
+    def selected_names(self):
+        return {name_key(row.get_name()) for row in self.entries}
+
+    def toggle_reading(self, name, value, tier):
+        matches = [row for row in self.entries if name_key(row.get_name()) == name_key(name)]
+        if matches:
+            for row in matches:
+                self.entries.remove(row)
+                row.destroy()
+            if not self.entries:
+                self.add_row()
+        else:
+            blank = next((row for row in self.entries if not any(row.to_dict().values())), None)
+            if blank:
+                self.entries.remove(blank)
+                blank.destroy()
+            self.add_row(name_val=name, value_val=value.lstrip("+"), tier_val=tier.removeprefix("T"))
+        self.card.refresh_actions()
+        self.app.refresh_ready()
+        self.app.save_config()
 
     def show(self):
         """Abre a tela."""
@@ -198,6 +222,25 @@ class T7Tab(BaseTab):
     """Busca por atributos T7."""
     preset_type = "t7"
     mode = "t7"
+
+    def selected_names(self):
+        if self.get_mode() == "SPECIFIC":
+            return {name_key(name) for name in self.get_specific_attributes()}
+        return set()
+
+    def toggle_reading(self, name, value, tier):
+        names = self.get_specific_attributes() if self.get_mode() == "SPECIFIC" else []
+        if name_key(name) in self.selected_names():
+            names = [attr for attr in names if name_key(attr) != name_key(name)]
+        else:
+            names.append(name.lower())
+        self.mode_var.set("SPECIFIC")
+        self.specific_attr_entry.configure(state="normal")
+        self.specific_attr_entry.delete(0, "end")
+        self.specific_attr_entry.insert(0, ", ".join(names))
+        self.card.refresh_actions()
+        self.app.refresh_ready()
+        self.app.save_config()
 
     def _build_ui(self):
         """Constrói a interface da tela."""
