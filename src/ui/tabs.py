@@ -199,11 +199,28 @@ class ImplicitsTab(SearchTab):
     preset_type = "implicit"
     mode = "implicits"
     kinds = staticmethod(implicit_kind)
-    help_text = "Use o material que rola os implícitos. Os modificadores do item não mudam e ficam fora desta busca."
+    help_text = "Teste a leitura para incluir os implícitos do item. Ajuste os mínimos antes de iniciar a rolagem."
     add_text = "+ Adicionar implícito"
     names_kind = "implicit"
     has_tier = False
     min_count = "1"
+
+    def include_reading(self, rows):
+        current = {name_key(name) for name, _, _, _ in rows}
+        selected = set()
+        for entry in self.entries[:]:
+            key = name_key(entry.get_name())
+            if key in current and key not in selected:
+                selected.add(key)
+            else:
+                self.entries.remove(entry)
+                entry.destroy()
+        for name, value, _, _ in rows:
+            key = name_key(name)
+            if key in selected:
+                continue
+            self.add_row(name_val=name, value_val=value.lstrip("+"))
+            selected.add(key)
 
 
 class DungeonTab(SearchTab):

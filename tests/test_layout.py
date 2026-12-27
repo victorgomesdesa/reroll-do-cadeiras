@@ -108,13 +108,22 @@ class App(unittest.TestCase):
     def test_implicits_tab_compares_only_implicits(self):
         self.app.show_page("implicits")
         self.app.tab_implicits.load_data({"attributes": [{"name": "Damage", "value": "80%"}]})
-        reading = Reading(parse_tooltip("Penetration +5%"), parse_tooltip("Damage +77%\nAll Spells +10"), implicit=True)
+        reading = Reading(parse_tooltip("Penetration +5%"), parse_tooltip("Damage +77%\nCrystal Focus +10"), implicit=True)
         with patch.object(self.app, "_reader", return_value=Mock(read=Mock(return_value=reading))):
             self.app.test_capture_detailed()
+            self.app.test_capture_detailed()
+        entries = self.app.tab_implicits.get_entries_data()
+        self.assertEqual([(r["name"], r["value"]) for r in entries], [("Damage", "80%"), ("Crystal Focus", "10")])
+        self.assertIn("Crystal Focus", self.app.learned["implicit"])
         texts = self.texts(self.app.tab_implicits.card.rows)
-        for text in ("Damage", "+77%", "não atende", "All Spells", "fora do alvo"):
+        for text in ("Damage", "+77%", "não atende", "Crystal Focus"):
             self.assertIn(text, texts)
         self.assertNotIn("Penetration", texts)
+        next_item = Reading((), parse_tooltip("Damage +40%\nAll Spells +5"), implicit=True)
+        self.app._show_test("implicits", self.app.tab_implicits, lambda: next_item)
+        entries = self.app.tab_implicits.get_entries_data()
+        self.assertEqual([(r["name"], r["value"]) for r in entries], [("Damage", "80%"), ("All Spells", "5")])
+        self.assertIn("Crystal Focus", self.app.learned["implicit"])
 
     def test_toggle_attribute_from_reading(self):
         tab = self.app.tab_search

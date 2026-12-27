@@ -540,6 +540,11 @@ class GameAutomation:
                 implicits = [row[:2] for row in self._card_rows(reading.implicits, None)]
             rows = self._card_rows(reading.rows, None)
             reading.validate(mode == "dungeon", mode == "t7")
+            if mode == "implicits" and reading.implicit:
+                self.learn(mode, reading.implicits)
+                tab.include_reading(rows)
+                self.refresh_ready()
+                self.save_config()
             criteria = Criteria.from_tab(mode, tab)
             if any(rule.tier is not None for rule in criteria.rules):
                 reading.validate(False, True)
@@ -627,7 +632,16 @@ class GameAutomation:
         self.add_names(self._names_kind(mode), [a.key for a in modifiers])
 
     def add_names(self, kind, names):
-        found = new_names(names, self.names[kind])
+        if kind == "implicit":
+            known = {name_key(name) for name in self.names[kind]}
+            found = []
+            for name in names:
+                key = name_key(name)
+                if key and key not in known:
+                    found.append(name.title())
+                    known.add(key)
+        else:
+            found = new_names(names, self.names[kind])
         self.names[kind].extend(found)
         self.learned[kind].extend(found)
 
