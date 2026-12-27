@@ -9,7 +9,7 @@ from unittest.mock import Mock
 from src.catalog import (
     DUNGEON_NAMES, IMPLICIT_NAMES, ITEM_KINDS, ITEM_NAMES, implicit_kind, item_kind, new_names, same_words, unknown_names
 )
-from src.config import AUTO, MANUAL, capture_source
+from src.config import AUTO, CUSTOM_SPEED, MANUAL, capture_source, speed_name
 from src.presets import PresetManager
 
 
@@ -93,6 +93,12 @@ class Presets(unittest.TestCase):
 
 
 class Source(unittest.TestCase):
+    def test_speed_of_saved_times(self):
+        for times, name in ((("0.4", "20"), "Segura"), (("0,20", "20"), "Rápida"), (("0.05", "20"), "Máxima"),
+                            (("0.2", "80"), CUSTOM_SPEED), (("", "abc"), CUSTOM_SPEED)):
+            with self.subTest(times=times):
+                self.assertEqual(name, speed_name(*times))
+
     def test_missing_capture_mode_is_auto(self):
         self.assertEqual(AUTO, capture_source({"source": "OCR", "regions": {"item": [1, 2, 3, 4]}}))
         self.assertEqual(MANUAL, capture_source({"source": "OCR", "capture_mode": "manual"}))

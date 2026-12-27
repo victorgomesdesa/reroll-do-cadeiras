@@ -8,7 +8,7 @@ from PIL import Image, ImageEnhance
 from src.attributes import Criteria, parse_line, parse_tooltip
 from src.automation import AutomationEngine
 from src.config import get_tesseract_path
-from src.ocr_engine import NO_IMPLICITS, SIDE, AutoReader, OCREngine, OCRReader, hide_effects, locate_items, parse_item
+from src.ocr_engine import KEPT_TEXTS, NO_IMPLICITS, SIDE, AutoReader, OCREngine, OCRReader, hide_effects, locate_items, parse_item
 
 FIXTURES = Path(__file__).parent / "fixtures" / "itens"
 EXPECTED = {
@@ -148,6 +148,26 @@ class Locate(unittest.TestCase):
         with patch.object(OCREngine, "extract_text", return_value="Modifiers\nT5 Mana +90") as read:
             self.assertEqual("", OCREngine()._read_mods(Image.new("RGB", (30, 30))).problem)
         read.assert_called_once()
+
+    def test_same_image_is_not_read_twice(self):
+        engine, one, two = OCREngine(), Image.new("L", (30, 30)), Image.new("L", (30, 30), 9)
+        with patch.object(OCREngine, "_run_tesseract", Mock(side_effect=["um", "dois"])) as run:
+            self.assertEqual(["um", "um", "dois", "um"], [engine.extract_text(i) for i in (one, one.copy(), two, one)])
+            self.assertEqual(2, run.call_count)
+
+    def test_failed_reading_is_not_kept(self):
+        engine, image = OCREngine(), Image.new("L", (30, 30))
+        with patch.object(OCREngine, "_run_tesseract", Mock(side_effect=[RuntimeError("tempo"), "um"])):
+            with self.assertRaises(RuntimeError):
+                engine.extract_text(image)
+            self.assertEqual("um", engine.extract_text(image))
+
+    def test_kept_texts_are_limited(self):
+        engine = OCREngine()
+        with patch.object(OCREngine, "_run_tesseract", return_value="um"):
+            for tone in range(50):
+                engine.extract_text(Image.new("L", (30, 30), tone))
+        self.assertEqual(KEPT_TEXTS, len(engine._texts))
 
     def manual(self, image, region, game=(0, 0)):
         x, y = game

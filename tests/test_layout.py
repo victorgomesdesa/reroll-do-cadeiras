@@ -76,6 +76,45 @@ class App(unittest.TestCase):
         found = [widget.cget("text")] if hasattr(widget, "_text") else []
         return found + [t for child in widget.winfo_children() for t in self.texts(child)]
 
+    def test_uninstall_only_after_confirming(self):
+        from src.ui.dialogs import UninstallDialog
+        with patch("src.app.folder") as folder, patch("src.app.UninstallDialog") as dialog, \
+                patch.object(self.root, "wait_window"), patch.object(self.root, "destroy") as destroy:
+            folder.FolderError = ValueError
+            dialog.return_value.result = None
+            self.app._uninstall()
+            folder.uninstall.assert_not_called()
+            destroy.assert_not_called()
+            self.app.is_running = True
+            dialog.return_value.result = False
+            self.app._uninstall()
+            folder.uninstall.assert_not_called()
+            self.app.is_running = False
+            folder.uninstall.return_value = []
+            self.app._uninstall()
+            folder.uninstall.assert_called_once_with(False)
+            destroy.assert_called_once()
+        real = UninstallDialog(self.root, "C:/Reroll do Cadeiras")
+        self.assertFalse(real.delete_data.get(), "os presets só saem se a pessoa marcar")
+        self.assertIsNone(real.result)
+        real._confirm()
+        self.assertIs(False, real.result)
+
+    def test_speed(self):
+        app = self.app
+        app.show_page("settings")
+        self.assertEqual("Personalizada", app.speed.get())  # os tempos salvos não são os de nenhuma velocidade
+        self.assertEqual("0.5", app.delay_var.get())
+        self.assertTrue(app.speed_fields.winfo_manager())
+        app._change_speed("Rápida")
+        self.assertEqual(("0.2", "20"), (app.delay_var.get(), app.click_delay_var.get()))
+        self.assertFalse(app.speed_fields.winfo_manager())
+        app._change_speed("Personalizada")
+        self.assertEqual("0.2", app.delay_var.get())
+        self.assertTrue(app.speed_fields.winfo_manager())
+        app.delay_var.set("0.5")
+        app.click_delay_var.set("30")
+
     def setUp(self):
         self.app.tab_search.load_data({"attributes": SAVED["attributes"]})
 
