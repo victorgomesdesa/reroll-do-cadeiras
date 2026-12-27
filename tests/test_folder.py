@@ -1,9 +1,10 @@
 """Mudança do app para a pasta própria, com arquivos de verdade em pastas temporárias."""
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from src import folder
 from src.config import CONFIG_NAME, PRESETS_NAME
@@ -81,6 +82,61 @@ class Folder(unittest.TestCase):
             self.move(self.blocked)
         self.assertEqual([PRESETS_NAME], self.names(self.new))
         self.assertEqual("antigos", (self.new / PRESETS_NAME).read_text(encoding="utf8"))
+
+    def uninstall(self, delete_data, exe=None, **kwargs):
+        self.links = {}
+        places = [self.base / "Area", self.base / "Barra"]
+        for place, name, target in ((places[0], "app.lnk", exe or self.exe), (places[1], "fixado.lnk", exe or self.exe),
+                                    (places[0], "outro.lnk", self.base / "outro.exe")):
+            place.mkdir(exist_ok=True)
+            (place / name).write_text("atalho")
+            self.links[str(place / name)] = str(target)
+        shell = Mock()
+        shell.CreateShortcut.side_effect = lambda path: Mock(TargetPath=self.links[path])
+        kwargs.setdefault("start", lambda *args: self.started.append(args))
+        kwargs.setdefault("recycle", lambda paths: [os.remove(p) for p in paths])
+        return folder.uninstall(delete_data, str(exe or self.exe), shell=shell, places=list(map(str, places)), **kwargs)
+
+    def test_uninstall_keeps_the_data(self):
+        self.assertEqual([], self.uninstall(False))
+        self.assertEqual([(str(self.exe), "")], self.started, "a pasta geral nunca é removida")
+        self.assertEqual(4, len(self.names(self.old)), "o programa só sai depois de fechar")
+        self.assertEqual(["outro.lnk"], self.names(self.base / "Area"))
+        self.assertEqual([], self.names(self.base / "Barra"))
+
+    def test_uninstall_with_data_touches_nothing_else(self):
+        root, ext = os.path.splitext(PRESETS_NAME)
+        (self.old / f"{root}-anterior-20260101-000000{ext}").write_text("antigos")
+        self.assertEqual([], self.uninstall(True))
+        self.assertEqual(sorted([self.exe.name, "foto.png"]), self.names(self.old))
+
+    def test_uninstall_tells_what_is_left(self):
+        left = self.uninstall(True, recycle=lambda paths: None)
+        self.assertEqual({str(self.old / CONFIG_NAME), str(self.old / PRESETS_NAME)}, set(left))
+
+    def test_uninstall_that_does_not_start_removes_nothing(self):
+        with self.assertRaises(folder.FolderError):
+            self.uninstall(True, start=self.blocked)
+        self.assertEqual(4, len(self.names(self.old)))
+        self.assertEqual(2, len(self.names(self.base / "Area")))
+
+    def test_uninstall_script_waits_and_removes_only_an_empty_folder(self):
+        for extra in (False, True):
+            place = self.base / f"100% & (ação) {extra}" / folder.FOLDER
+            place.mkdir(parents=True)
+            exe = place / folder.EXE
+            exe.write_bytes(b"app")
+            if extra:
+                (place / "foto.png").write_text("da pessoa")
+            with self.subTest(extra=extra):
+                with exe.open("rb"):  # aberto, como o programa que ainda não fechou
+                    process = folder._start_uninstall(str(exe), str(place))
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        process.wait(0.5)
+                    self.assertTrue(exe.exists())
+                process.wait(15)
+                self.assertFalse(exe.exists())
+                self.assertEqual(extra, place.exists())
 
     def test_folder_without_permission(self):
         with patch.object(folder.os, "makedirs", side_effect=PermissionError()):

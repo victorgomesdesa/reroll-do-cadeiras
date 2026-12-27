@@ -35,7 +35,7 @@ from src.ui.components import (
 from src.ui.menu import Menu
 from src.ui.panel import MAX_ROWS, Panel
 from src.ui.dialogs import (
-    FolderDialog, HotkeySettingsDialog, NewPresetDialog, UpdateDialog, UpdateProgressDialog
+    FolderDialog, HotkeySettingsDialog, NewPresetDialog, UninstallDialog, UpdateDialog, UpdateProgressDialog
 )
 
 
@@ -248,6 +248,9 @@ class GameAutomation:
         
         row = section(f"Versão {APP_VERSION}")
         button(row, "Verificar atualizações", self._check_updates_manual).pack(side="left")
+        
+        row = section("Desinstalar", "Remove o programa e os atalhos. Você escolhe se quer manter os presets.")
+        button(row, "Desinstalar", self._uninstall, text_color=THEME['bad']).pack(side="left")
     
     def show_page(self, name):
         """Troca de tela. Em Ajustes, os atalhos continuam valendo para a última tela usada."""
@@ -1160,6 +1163,29 @@ class GameAutomation:
         self.root.wait_window(window)
         if dialog.result == "moved":
             self.root.destroy()
+    
+    def _uninstall(self):
+        """Remove o app, depois de confirmar, e fecha."""
+        if self.is_running or self.skill_spam_running:
+            messagebox.showwarning("Aviso", "Pare o app antes de desinstalar.")
+            return
+        if not folder.is_app():
+            messagebox.showinfo("Desinstalar", "Disponível só no programa instalado (.exe).")
+            return
+        dialog = UninstallDialog(self.root, folder.app_dir())
+        self.root.wait_window(dialog.window)
+        if dialog.result is None:
+            return
+        self.save_config()
+        try:
+            failed = folder.uninstall(dialog.result)
+        except folder.FolderError as e:
+            messagebox.showerror("Desinstalar", str(e))
+            return
+        if failed:
+            messagebox.showwarning("Desinstalar", "O programa será removido, mas isto precisa ser apagado à mão:\n"
+                                   + "\n".join(failed))
+        self.root.destroy()  # sem _on_closing, que gravaria as configurações de novo
     
     def _open_hotkeys_settings(self):
         """Abre configurações de atalhos."""

@@ -11,8 +11,10 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from ctypes import wintypes
 
 from src.config import CONFIG_NAME, PRESETS_NAME
 
@@ -20,6 +22,17 @@ FOLDER = "Reroll do Cadeiras"
 EXE = "RerollDoCadeiras.exe"
 MOVED = "--vim-de"
 DATA = (CONFIG_NAME, PRESETS_NAME)
+# Os caminhos vão por variáveis de ambiente, para valer com qualquer nome de pasta. O rmdir só tira pasta vazia.
+UNINSTALL_SCRIPT = r"""@echo off
+for /l %%i in (1,1,60) do (
+    if exist "%REROLL_EXE%" del /f /q "%REROLL_EXE%" >nul 2>nul
+    if not exist "%REROLL_EXE%" goto done
+    ping -n 2 127.0.0.1 >nul
+)
+:done
+if defined REROLL_FOLDER rmdir "%REROLL_FOLDER%" >nul 2>nul
+del /f /q "%~f0" >nul 2>nul
+"""
 
 
 class FolderError(Exception):
@@ -138,6 +151,61 @@ def _reason(error):
     return f"Não foi possível usar esta pasta: {error}"
 
 
+def uninstall(delete_data, exe=None, start=None, recycle=None, shell=None, places=None):
+    """
+    Remove o programa e os atalhos dele. Presets e configurações só saem com delete_data, e vão para a Lixeira.
+    O programa aberto não pode se apagar: um script espera ele fechar. Quem chama deve fechar o app em seguida.
+    Devolve o que não foi possível remover. Outros arquivos da pasta não são tocados.
+    """
+    exe = os.path.abspath(exe or sys.executable)
+    source = os.path.dirname(exe)
+    try:
+        (start or _start_uninstall)(exe, source if os.path.basename(source).lower() == FOLDER.lower() else "")
+    except OSError as e:
+        raise FolderError(f"Não foi possível desinstalar: {e}") from e
+    failed = []
+    try:
+        for path, _ in list(_shortcuts(exe, shell, places)):
+            try:
+                os.remove(path)
+            except OSError:
+                failed.append(path)
+    except Exception as e:
+        print(f"Erro ao procurar atalhos: {e}")
+        failed.append("atalhos")
+    if delete_data:
+        files = [os.path.join(source, name) for name in DATA]
+        for name in DATA:
+            root, ext = os.path.splitext(os.path.join(glob.escape(source), name))
+            files += glob.glob(f"{root}-anterior-*{ext}")
+        files = [path for path in files if os.path.isfile(path)]
+        if files:
+            (recycle or _recycle)(files)
+        failed += [path for path in files if os.path.exists(path)]
+    return failed
+
+
+def _start_uninstall(exe, folder):
+    fd, script = tempfile.mkstemp(".bat", "desinstalar_reroll_")
+    with os.fdopen(fd, "w", encoding="ascii") as f:
+        f.write(UNINSTALL_SCRIPT)
+    env = {**os.environ, "REROLL_EXE": exe, "REROLL_FOLDER": folder}
+    return subprocess.Popen(["cmd", "/c", script], cwd=os.path.dirname(script), env=env, close_fds=True,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def _recycle(paths):
+    """Manda para a Lixeira, sem perguntas do Windows."""
+    class Operation(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
+                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+    names = ctypes.create_unicode_buffer("\0".join(paths) + "\0")
+    delete, silent_to_bin = 3, 0x4 | 0x10 | 0x40 | 0x400
+    operation = Operation(wFunc=delete, pFrom=ctypes.cast(names, wintypes.LPCWSTR), fFlags=silent_to_bin)
+    ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation))
+
+
 def _start(new_exe, old_exe):
     # O app novo não pode herdar a pasta temporária deste, que será apagada ao fechar.
     env = {k: v for k, v in os.environ.items() if not k.startswith(("_MEIPASS", "_PYI"))}
@@ -182,31 +250,45 @@ def remove_originals(paths, seconds=30):
                 time.sleep(0.5)
 
 
+def _shell():
+    from win32com.client import Dispatch
+    return Dispatch("WScript.Shell")
+
+
+def _places(shell):
+    """Área de trabalho, menu Iniciar e barra de tarefas."""
+    return [shell.SpecialFolders("Desktop"), shell.SpecialFolders("Programs"),
+            os.path.join(os.environ["APPDATA"], r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar")]
+
+
+def _shortcuts(exe, shell=None, places=None):
+    """Atalhos (caminho, atalho) que abrem este programa."""
+    shell = shell or _shell()
+    for place in places or _places(shell):
+        for path in glob.glob(os.path.join(glob.escape(place), "*.lnk")):
+            try:
+                link = shell.CreateShortcut(path)
+                if link.TargetPath and same(link.TargetPath, exe):
+                    yield path, link
+            except Exception as e:
+                print(f"Erro no atalho {path}: {e}")
+
+
 def fix_shortcuts(old_exe, new_exe, shell=None, places=None):
     """Atalhos do app antigo passam a abrir o novo. Sem atalho na área de trabalho, cria um."""
-    if shell is None:
-        from win32com.client import Dispatch
-        shell = Dispatch("WScript.Shell")
-    if places is None:
-        roaming = os.environ["APPDATA"]
-        places = [shell.SpecialFolders("Desktop"), shell.SpecialFolders("Programs"),
-                  os.path.join(roaming, r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar")]
+    shell = shell or _shell()
+    places = places or _places(shell)
 
     def point(link):
         link.TargetPath = new_exe
         link.WorkingDirectory = os.path.dirname(new_exe)
         link.Save()
 
-    on_desktop = False
-    for place in places:
-        for path in glob.glob(os.path.join(glob.escape(place), "*.lnk")):
-            try:
-                link = shell.CreateShortcut(path)
-                if link.TargetPath and same(link.TargetPath, old_exe):
-                    point(link)
-                on_desktop |= place == places[0] and same(link.TargetPath or ".", new_exe)
-            except Exception as e:
-                print(f"Erro no atalho {path}: {e}")
+    for path, link in _shortcuts(old_exe, shell, places):
+        try:
+            point(link)
+        except Exception as e:
+            print(f"Erro no atalho {path}: {e}")
     path = os.path.join(places[0], FOLDER + ".lnk")
-    if not on_desktop and not os.path.exists(path):
+    if not any(_shortcuts(new_exe, shell, places[:1])) and not os.path.exists(path):
         point(shell.CreateShortcut(path))

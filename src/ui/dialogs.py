@@ -80,6 +80,48 @@ class FolderDialog:
         self.window.destroy()
 
 
+class UninstallDialog:
+    """Confirmação para desinstalar. Em result: None se cancelado, ou se é para apagar também os presets."""
+
+    def __init__(self, parent, path):
+        self.result = None
+        self.window = window = ctk.CTkToplevel(parent)
+        set_icon(window)
+        window.title("Desinstalar")
+        window.configure(fg_color=THEME['window'])
+        window.resizable(False, False)
+        window.transient(parent)
+
+        label(window, "Desinstalar o Reroll do Cadeiras?", 18, bold=True, anchor="w").pack(
+            fill="x", padx=26, pady=(20, 2))
+        label(window, f"O app fecha, e o programa e os atalhos são apagados.\nPasta: {path}", 12, color='muted',
+              anchor="w", justify="left", wraplength=440).pack(fill="x", padx=26, pady=(0, 14))
+        card = ctk.CTkFrame(window, fg_color=THEME['card'], corner_radius=9)
+        card.pack(fill="x", padx=26)
+        self.delete_data = ctk.CTkCheckBox(card, text="Apagar também meus presets e configurações", font=font(),
+                                           text_color=THEME['text'])
+        self.delete_data.pack(anchor="w", padx=14, pady=(12, 2))
+        label(card, "Desmarcado, eles ficam na pasta para quando você instalar de novo.\n"
+                    "Marcado, vão para a Lixeira.", 12, color='muted', anchor="w", justify="left").pack(
+            fill="x", padx=14, pady=(0, 12))
+
+        buttons = ctk.CTkFrame(window, fg_color="transparent")
+        buttons.pack(fill="x", padx=26, pady=20)
+        button(buttons, "Desinstalar", self._confirm, height=40, font=font(14, True), text_color="white",
+               fg_color=THEME['stop'], hover_color=THEME['stop_hover']).pack(side="right")
+        button(buttons, "Cancelar", window.destroy, height=40).pack(side="right", padx=10)
+
+        window.update_idletasks()
+        x = parent.winfo_rootx() + (parent.winfo_width() - window.winfo_reqwidth()) // 2
+        y = parent.winfo_rooty() + (parent.winfo_height() - window.winfo_reqheight()) // 2
+        window.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        window.grab_set()
+
+    def _confirm(self):
+        self.result = bool(self.delete_data.get())
+        self.window.destroy()
+
+
 class HotkeySettingsDialog:
     """Diálogo para configuração de atalhos."""
     

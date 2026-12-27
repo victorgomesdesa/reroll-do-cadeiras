@@ -76,6 +76,30 @@ class App(unittest.TestCase):
         found = [widget.cget("text")] if hasattr(widget, "_text") else []
         return found + [t for child in widget.winfo_children() for t in self.texts(child)]
 
+    def test_uninstall_only_after_confirming(self):
+        from src.ui.dialogs import UninstallDialog
+        with patch("src.app.folder") as folder, patch("src.app.UninstallDialog") as dialog, \
+                patch.object(self.root, "wait_window"), patch.object(self.root, "destroy") as destroy:
+            folder.FolderError = ValueError
+            dialog.return_value.result = None
+            self.app._uninstall()
+            folder.uninstall.assert_not_called()
+            destroy.assert_not_called()
+            self.app.is_running = True
+            dialog.return_value.result = False
+            self.app._uninstall()
+            folder.uninstall.assert_not_called()
+            self.app.is_running = False
+            folder.uninstall.return_value = []
+            self.app._uninstall()
+            folder.uninstall.assert_called_once_with(False)
+            destroy.assert_called_once()
+        real = UninstallDialog(self.root, "C:/Reroll do Cadeiras")
+        self.assertFalse(real.delete_data.get(), "os presets só saem se a pessoa marcar")
+        self.assertIsNone(real.result)
+        real._confirm()
+        self.assertIs(False, real.result)
+
     def test_speed(self):
         app = self.app
         app.show_page("settings")
