@@ -2,7 +2,9 @@
 
 Ferramenta em Python para leitura de itens e dos seis modificadores da tela Dungeons do VisionOT. Use automação somente onde ela for autorizada. Verifique as [regras do servidor](https://visionot.online/terms) antes de ativar cliques.
 
-![Tela Item, com os atributos procurados e a última leitura](docs/img/janela-item.png)
+![Tela Item, com os modificadores procurados e a última leitura](docs/img/janela-item.png)
+
+![Aba Implícitos, com os valores procurados e a última leitura](docs/img/janela-implicitos.png)
 
 ![Tela Dungeon, com os modificadores procurados e a última leitura](docs/img/janela-dungeon.png)
 
