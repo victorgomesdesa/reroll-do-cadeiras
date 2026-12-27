@@ -16,18 +16,23 @@ from src.window import capture, find_game
 FIXED = "Este item só tem efeito fixo: não há valor para rolar."
 NO_IMPLICITS = "Este item não tem implícitos para rolar."
 SIDE = 3  # colunas da borda lateral, que o OCR lê como | ou I
-# Traços horizontais dourados das bordas do VisionOT em escala nativa. A cor é (90, 80, 58), com folga
-# de 5 tons porque o jogo às vezes desenha a moldura um pouco transparente sobre o cenário.
-BORDER = re.compile(rb"(?:[\x55-\x5f][\x4b-\x55][\x35-\x3f]){120,}")
+# Traços horizontais dourados das bordas do VisionOT em escala nativa, com folga de 5 tons porque o jogo
+# às vezes desenha a moldura um pouco transparente sobre o cenário.
+BORDER_COLOR = (90, 80, 58)
+BORDER = re.compile(rb"\xff{120,}")
+KEPT_TEXTS = 12  # uma leitura usa até quatro recortes, e a conferência repete os mesmos
 
 
 def borders(image):
+    """Linhas (topo de cada traço) por par de colunas (esquerda, direita)."""
+    red, green, blue = (channel.point([255 if abs(p - tone) <= 5 else 0 for p in range(256)])
+                        for channel, tone in zip(image.split(), BORDER_COLOR))
+    mask = ImageChops.darker(ImageChops.darker(red, green), blue).tobytes()
     groups = defaultdict(list)
     for y in range(image.height):
-        row = image.crop((0, y, image.width, y + 1)).tobytes()
-        for m in BORDER.finditer(row):
-            if m.start() % 3 == 0:
-                groups[m.start() // 3, m.end() // 3].append(y)
+        start = y * image.width
+        for m in BORDER.finditer(mask, start, start + image.width):
+            groups[m.start() - start, m.end() - start].append(y)
     return groups
 
 
@@ -177,12 +182,25 @@ class OCREngine:
         """
         self.implicits = implicits
         self.only_implicits = only_implicits
+        self._texts = {}
 
     @staticmethod
     def capture_region(region):
         return capture(region)
 
     def extract_text(self, image, config="--psm 6"):
+        """Texto da imagem. Uma imagem idêntica a outra recente não passa de novo pelo Tesseract."""
+        key = image.mode, image.size, config, image.tobytes()
+        text = self._texts.pop(key, None)
+        if text is None:
+            text = self._run_tesseract(image, config)
+        self._texts[key] = text
+        if len(self._texts) > KEPT_TEXTS:
+            del self._texts[next(iter(self._texts))]
+        return text
+
+    @staticmethod
+    def _run_tesseract(image, config):
         import pytesseract
         exe = Path(get_tesseract_path())
         if not exe.is_file():

@@ -9,7 +9,7 @@ import json
 # ============================================
 # VERSÃO E ATUALIZAÇÃO
 # ============================================
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.8.0"
 GITHUB_REPO = "victorgomesdesa/reroll-do-cadeiras"
 
 # ============================================
@@ -131,6 +131,27 @@ DEFAULT_SETTINGS = {
     'click_delay': '20',
     'max_attempts': '1000',
 }
+
+# Espera depois de cada roll (s), duração do clique (ms) e explicação.
+SPEEDS = {
+    'Segura': ('0.4', '20', "Espera mais antes de ler. Use se o jogo ou a internet estiver lento."),
+    'Rápida': ('0.2', '20', "Indicada para o uso normal."),
+    'Máxima': ('0.05', '20', "Lê assim que o item muda. Exige jogo e internet sem travar."),
+}
+CUSTOM_SPEED = "Personalizada"
+
+
+def speed_name(delay, click_delay):
+    """Velocidade que corresponde aos tempos salvos."""
+    def numbers(*texts):
+        return [float(str(text).replace(",", ".")) for text in texts]
+
+    try:
+        return next((name for name, (wait, click, _) in SPEEDS.items()
+                     if numbers(wait, click) == numbers(delay, click_delay)), CUSTOM_SPEED)
+    except ValueError:
+        return CUSTOM_SPEED
+
 
 # ============================================
 # ATRIBUTOS ESPECIAIS (sem valor numérico)

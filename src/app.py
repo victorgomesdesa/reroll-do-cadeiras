@@ -17,8 +17,8 @@ import winsound
 
 from src import folder
 from src.config import (
-    APP_VERSION, AUTO, DEFAULT_HOTKEYS, DEFAULT_SETTINGS, MANUAL,
-    THEME, UI_CONFIG, capture_source
+    APP_VERSION, AUTO, CUSTOM_SPEED, DEFAULT_HOTKEYS, DEFAULT_SETTINGS, MANUAL,
+    SPEEDS, THEME, UI_CONFIG, capture_source, speed_name
 )
 from src.catalog import DUNGEON_NAMES, IMPLICIT_NAMES, ITEM_NAMES, new_names, unknown_names
 from src.presets import PresetManager, ConfigManager
@@ -30,7 +30,7 @@ from src.updater import AutoUpdater
 from src.window import find_game
 from src.ui.tabs import ImplicitsTab, SearchTab, DungeonTab, T7Tab, SkillSpamTab
 from src.ui.components import (
-    LogWindow, button, entry, font, label, option_menu, set_icon, with_key
+    LogWindow, button, entry, font, label, option_menu, segmented, set_icon, with_key
 )
 from src.ui.menu import Menu
 from src.ui.panel import MAX_ROWS, Panel
@@ -108,6 +108,7 @@ class GameAutomation:
         # Carregar configurações
         self.load_config()
         self._show_region()
+        self._show_speed(speed_name(self.delay_var.get(), self.click_delay_var.get()))
         
         # Configurar hotkeys APÓS carregar config (para usar hotkeys salvos)
         self.setup_global_hotkeys()
@@ -216,7 +217,12 @@ class GameAutomation:
         self.region_label = label(row, "", 12, color='muted')
         self.region_label.pack(side="left", padx=12)
         
-        row = section("Tempos", "Espera depois de cada roll e duração do clique.")
+        row = section("Velocidade")
+        self.speed = segmented(row, [*SPEEDS, CUSTOM_SPEED], self._change_speed)
+        self.speed.pack(anchor="w")
+        self.speed_help = label(row, "", 12, color='muted', anchor="w")
+        self.speed_help.pack(fill="x", pady=(6, 0))
+        self.speed_fields = row = ctk.CTkFrame(row, fg_color="transparent")
         for text, variable, unit in (("Espera", self.delay_var, "s"), ("Clique", self.click_delay_var, "ms")):
             label(row, text).pack(side="left", padx=(0, 8))
             entry(row, textvariable=variable, width=70, justify="center").pack(side="left")
@@ -965,6 +971,23 @@ class GameAutomation:
     # MÉTODOS DE CONFIGURAÇÃO
     # ============================================
     
+    def _change_speed(self, name):
+        """Aplica os tempos da velocidade. A personalizada parte dos que estão em uso."""
+        if name in SPEEDS:
+            delay, click_delay, _ = SPEEDS[name]
+            self.delay_var.set(delay)
+            self.click_delay_var.set(click_delay)
+        self._show_speed(name)
+
+    def _show_speed(self, name):
+        self.speed.set(name)
+        if name in SPEEDS:
+            self.speed_fields.pack_forget()
+            self.speed_help.configure(text=SPEEDS[name][2])
+        else:
+            self.speed_help.configure(text="Escolha a espera depois de cada roll e a duração do clique.")
+            self.speed_fields.pack(fill="x", pady=(8, 0))
+
     def save_config(self):
         """Salva configurações."""
         try:

@@ -440,8 +440,13 @@ class WaitForChange(RerollCase):
         self.assertEqual(1, self.clicks())
 
     def test_disagreement(self):
+        """Enquanto as leituras não se repetem, espera sem clicar. No prazo, para."""
         with self.assertRaisesRegex(ValueError, "Leituras diferentes"):
-            self.items(self.bad, self.good, self.other)
+            self.items(self.bad, *[self.good, self.other] * 9)
+        self.assertEqual(1, self.clicks())
+
+    def test_half_drawn_roll_is_read_again(self):
+        self.assertTrue(self.items(self.bad, self.other_bad, self.good, self.good)[0])
         self.assertEqual(1, self.clicks())
 
     def test_box_blinks(self):

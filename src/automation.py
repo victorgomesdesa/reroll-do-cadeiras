@@ -100,7 +100,7 @@ class AutomationEngine:
         return not self.cancelled.is_set()
 
     def _wait_change(self, reader, previous, dungeon, needs_tiers, delay):
-        """Só devolve um roll novo lido duas vezes. None significa cancelado.
+        """Só devolve um roll novo lido duas vezes seguidas. None significa cancelado.
 
         O item pode sair igual: se nada mudou até o prazo, devolve a mesma leitura. Na dungeon, com seis mods,
         e no JSON, que pode ter parado de ser gravado, isso é tratado como erro.
@@ -108,6 +108,7 @@ class AutomationEngine:
         if self.cancelled.wait(delay):
             return None
         deadline = monotonic() + CHANGE_LIMIT
+        seen = None
         while True:
             reading = reader.read()
             if self.cancelled.is_set():
@@ -117,7 +118,14 @@ class AutomationEngine:
             if not reading.missing and not retry:
                 reading.validate(dungeon, needs_tiers)
                 if reading.rows != previous:
-                    break
+                    if reading.confirmed or reading.rows == seen:
+                        return reading
+                    # Confere na hora. Se vier diferente, o jogo ainda estava redesenhando o item.
+                    differs, seen = seen is not None, reading.rows
+                    if differs and monotonic() >= deadline:
+                        raise ValueError("Leituras diferentes após o reroll.")
+                    continue
+            seen = None
             if monotonic() >= deadline:
                 if not (reading.missing or reading.confirmed or dungeon):
                     return reading
@@ -125,14 +133,6 @@ class AutomationEngine:
                                  "Confira se há recursos e se o material está selecionado.")
             if self.cancelled.wait(0.05):
                 return None
-        if reading.confirmed:
-            return reading
-        again = reader.read()
-        if self.cancelled.is_set():
-            return None
-        if again.rows != reading.rows:
-            raise ValueError("Leituras diferentes após o reroll.")
-        return again
 
     def _loop(self, mode, reader, criteria, delay, click_delay, limit):
         dungeon = mode == "dungeon"

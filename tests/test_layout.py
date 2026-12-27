@@ -76,6 +76,21 @@ class App(unittest.TestCase):
         found = [widget.cget("text")] if hasattr(widget, "_text") else []
         return found + [t for child in widget.winfo_children() for t in self.texts(child)]
 
+    def test_speed(self):
+        app = self.app
+        app.show_page("settings")
+        self.assertEqual("Personalizada", app.speed.get())  # os tempos salvos não são os de nenhuma velocidade
+        self.assertEqual("0.5", app.delay_var.get())
+        self.assertTrue(app.speed_fields.winfo_manager())
+        app._change_speed("Rápida")
+        self.assertEqual(("0.2", "20"), (app.delay_var.get(), app.click_delay_var.get()))
+        self.assertFalse(app.speed_fields.winfo_manager())
+        app._change_speed("Personalizada")
+        self.assertEqual("0.2", app.delay_var.get())
+        self.assertTrue(app.speed_fields.winfo_manager())
+        app.delay_var.set("0.5")
+        app.click_delay_var.set("30")
+
     def setUp(self):
         self.app.tab_search.load_data({"attributes": SAVED["attributes"]})
 
